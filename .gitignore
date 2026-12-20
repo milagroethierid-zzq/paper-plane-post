@@ -1,0 +1,10 @@
+# local hand-in output and test artefacts
+out/
+tools/.profile/
+*.log
+node_modules/
+# never commit keys, credentials or transcripts
+*keypair*.json
+wallet.json
+.env
+transcripts*.tar.gz
