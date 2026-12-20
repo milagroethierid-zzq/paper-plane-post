@@ -1,0 +1,151 @@
+// The three deliveries: islands, envelope rings, wind, thermals, gulls, the landing pier
+// and the light of each flight. All positions are world units (about a metre each).
+
+const DAWN = {
+  skyTop: [0.32, 0.44, 0.7],
+  horizon: [1.0, 0.79, 0.6],
+  fogColor: [0.95, 0.8, 0.68],
+  sunDir: [0.42, 0.2, -0.88],
+  sunColor: [1.15, 0.9, 0.66],
+  ambient: [0.46, 0.43, 0.56],
+  sea: [0.11, 0.29, 0.43],
+  shallows: [0.27, 0.64, 0.66],
+  fog: [380, 1900],
+};
+
+const GOLDEN = {
+  skyTop: [0.27, 0.5, 0.83],
+  horizon: [0.98, 0.87, 0.72],
+  fogColor: [0.93, 0.86, 0.76],
+  sunDir: [0.75, 0.42, 0.3],
+  sunColor: [1.15, 0.98, 0.78],
+  ambient: [0.45, 0.47, 0.58],
+  sea: [0.09, 0.31, 0.47],
+  shallows: [0.22, 0.66, 0.68],
+  fog: [420, 2000],
+};
+
+const SUNSET = {
+  skyTop: [0.27, 0.25, 0.5],
+  horizon: [1.0, 0.6, 0.42],
+  fogColor: [0.9, 0.6, 0.52],
+  sunDir: [-0.35, 0.14, -0.93],
+  sunColor: [1.25, 0.72, 0.48],
+  ambient: [0.44, 0.38, 0.55],
+  sea: [0.12, 0.22, 0.38],
+  shallows: [0.3, 0.52, 0.6],
+  fog: [360, 1800],
+};
+
+export const MISSIONS = [
+  {
+    id: 'morning-mail',
+    number: 1,
+    name: 'Morning Mail',
+    brief: 'Glide from Lantern Isle post office through six envelope rings and land on the Gullrock pier.',
+    goal: 'Rings, then a gentle landing',
+    seed: 11,
+    sky: DAWN,
+    bounds: [-900, -1700, 900, 400],
+    islands: [
+      { x: 0, z: 40, r: 300, h: 74, stretch: 1.15, rot: 0.3 },
+      { x: -40, z: -60, r: 150, h: 40, stretch: 1, rot: 0 },
+      { x: 120, z: -1260, r: 260, h: 48, stretch: 1.3, rot: -0.4 },
+      { x: -330, z: -560, r: 95, h: 30, stretch: 1.4, rot: 1.1 },
+      { x: 380, z: -470, r: 80, h: 22, stretch: 1.2, rot: 0.2 },
+      { x: -520, z: -1150, r: 140, h: 38, stretch: 1.6, rot: 0.8 },
+    ],
+    postOffice: { x: 0, z: -40, yaw: 0 },
+    launch: { yaw: 0, height: 20, speed: 15 },
+    rings: [
+      [0, 86, -190],
+      [-70, 84, -340],
+      [-120, 90, -500],
+      [-40, 64, -610],
+      [50, 42, -710],
+      [116, 24, -800],
+    ].map(([x, y, z]) => ({ x, y, z, r: 11 })),
+    pier: { x: 120, z: -930, yaw: 0, length: 120, width: 16, deck: 2.4 },
+    wind: { x: 0.6, z: 0.3, gust: 0.6 },
+    thermals: [{ x: -150, z: -440, r: 45, lift: 4.5, top: 150 }],
+    flocks: [{ x: 260, z: -620, y: 26, r: 60, count: 5 }],
+    lighthouses: [{ x: 380, z: -470 }],
+    parTime: 95,
+  },
+  {
+    id: 'crosswind-cove',
+    number: 2,
+    name: 'Crosswind Cove',
+    brief: 'A steady sea breeze pushes you sideways. Crab into the wind, thread the narrow rings and land in the cove.',
+    goal: 'Narrow rings in a crosswind',
+    seed: 23,
+    sky: GOLDEN,
+    bounds: [-500, -900, 1700, 500],
+    islands: [
+      { x: -20, z: 40, r: 280, h: 66, stretch: 1.2, rot: -0.2 },
+      { x: 1320, z: -340, r: 300, h: 96, stretch: 1.4, rot: 0.6 },
+      { x: 1180, z: -80, r: 160, h: 70, stretch: 1.2, rot: -0.3 },
+      { x: 560, z: -420, r: 90, h: 34, stretch: 1.5, rot: 0.4 },
+      { x: 700, z: 150, r: 110, h: 26, stretch: 1.3, rot: 1.2 },
+    ],
+    postOffice: { x: 70, z: -30, yaw: Math.PI / 2 },
+    launch: { yaw: Math.PI / 2, height: 20, speed: 15 },
+    rings: [
+      [250, 84, -60],
+      [410, 80, -150],
+      [560, 86, -250],
+      [690, 62, -225],
+      [800, 40, -200],
+      [895, 22, -205],
+    ].map(([x, y, z]) => ({ x, y, z, r: 8 })),
+    pier: { x: 1020, z: -205, yaw: Math.PI / 2, length: 120, width: 15, deck: 2.4 },
+    wind: { x: 0, z: 4.2, gust: 1.6 },
+    thermals: [{ x: 480, z: -200, r: 40, lift: 4, top: 150 }],
+    flocks: [{ x: 640, z: -360, y: 40, r: 70, count: 6 }],
+    lighthouses: [{ x: 560, z: -420 }],
+    parTime: 100,
+  },
+  {
+    id: 'thermal-ridge',
+    number: 3,
+    name: 'Thermal Ridge Express',
+    brief: 'The express sack is late. Ride the rising thermals over Spine Ridge, dodge the gulls and beat the clock.',
+    goal: 'Climb on thermals, beat the par time',
+    seed: 37,
+    sky: SUNSET,
+    bounds: [-900, -1950, 900, 400],
+    islands: [
+      { x: 0, z: 60, r: 260, h: 60, stretch: 1.1, rot: 0.5 },
+      { x: -40, z: -700, r: 200, h: 118, stretch: 2.6, rot: 0.05 },
+      { x: -150, z: -1600, r: 250, h: 50, stretch: 1.3, rot: 0.2 },
+      { x: 420, z: -360, r: 90, h: 28, stretch: 1.2, rot: 0.9 },
+      { x: -460, z: -320, r: 110, h: 34, stretch: 1.3, rot: 0.1 },
+    ],
+    postOffice: { x: 10, z: 10, yaw: 0 },
+    launch: { yaw: 0, height: 20, speed: 15 },
+    rings: [
+      [20, 80, -160],
+      [110, 118, -330],
+      [40, 150, -540],
+      [-50, 150, -740],
+      [-100, 100, -960],
+      [-140, 30, -1170],
+    ].map(([x, y, z]) => ({ x, y, z, r: 10 })),
+    pier: { x: -150, z: -1330, yaw: 0, length: 120, width: 16, deck: 2.4 },
+    wind: { x: -0.8, z: 0.5, gust: 1.0 },
+    thermals: [
+      { x: 90, z: -260, r: 50, lift: 6.5, top: 175 },
+      { x: 60, z: -440, r: 45, lift: 6, top: 200 },
+    ],
+    flocks: [
+      { x: 0, z: -640, y: 150, r: 80, count: 7 },
+      { x: -130, z: -1060, y: 75, r: 60, count: 5 },
+    ],
+    lighthouses: [{ x: 420, z: -360 }],
+    parTime: 140,
+  },
+];
+
+export function missionByNumber(n) {
+  return MISSIONS[Math.max(0, Math.min(MISSIONS.length - 1, n - 1))];
+}
