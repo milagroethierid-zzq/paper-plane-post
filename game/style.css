@@ -711,3 +711,177 @@ canvas.profile {
   font-style: normal;
   color: rgba(255, 207, 110, 0.5);
 }
+
+/* Codex and logbook pages. */
+.menu.book-menu {
+  width: min(1040px, 94vw);
+  max-width: none;
+  max-height: 92vh;
+  overflow: auto;
+  padding: 20px 28px 16px;
+}
+
+.books {
+  justify-content: flex-start;
+}
+
+.tabs {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0 12px;
+  border-bottom: 2px solid #e2d4b6;
+}
+
+.paper-button.tab {
+  border: none;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: #8a8296;
+  font-size: 14px;
+  letter-spacing: 1px;
+  padding: 6px 10px;
+}
+
+.paper-button.tab.on {
+  color: #c2392c;
+  border-bottom-color: #c2392c;
+}
+
+.paper-button.tab small {
+  color: inherit;
+  opacity: 0.7;
+}
+
+.codex-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 12px;
+}
+
+.codex-entry {
+  border: 1px solid #e2d4b6;
+  border-left: 5px solid #2f4f86;
+  background: #fffdf7;
+  padding: 10px 12px;
+}
+
+.codex-entry.bad { border-left-color: #c2392c; }
+.codex-entry.warn { border-left-color: #d38a1a; }
+.codex-entry.good { border-left-color: #2e7d4f; }
+
+.codex-name {
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.codex-sub {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #c2392c;
+  text-transform: uppercase;
+}
+
+.codex-entry p {
+  margin: 6px 0;
+  font-size: 14px;
+  color: #5a5466;
+}
+
+.codex-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px 8px;
+}
+
+.codex-stats small,
+.log-totals small {
+  display: block;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  color: #8a8296;
+}
+
+.codex-stats b {
+  font-size: 15px;
+}
+
+.codex-mods {
+  margin-top: 8px;
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.codex-mods div {
+  display: grid;
+  grid-template-columns: 90px 1fr auto;
+  gap: 8px;
+  border-top: 1px dashed #e2d4b6;
+  padding-top: 4px;
+}
+
+.codex-mods em {
+  font-style: normal;
+  color: #8a8296;
+}
+
+.log-totals {
+  display: flex;
+  gap: 28px;
+  margin: 10px 0;
+  padding-bottom: 10px;
+  border-bottom: 2px dashed #d8c9a8;
+}
+
+.log-totals b {
+  font-size: 26px;
+  color: #2f4f86;
+}
+
+.log-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 26px;
+}
+
+.log-columns h3 {
+  margin: 8px 0 6px;
+  font-size: 12px;
+  letter-spacing: 1.5px;
+  color: #c2392c;
+  border-bottom: 1px solid #e2d4b6;
+}
+
+.logbook .bar-row {
+  grid-template-columns: 170px 1fr 36px;
+  margin-bottom: 3px;
+}
+
+.route-note {
+  font-size: 12px;
+  color: #8a8296;
+  margin: 0 0 6px;
+}
+
+.log-entry {
+  display: grid;
+  grid-template-columns: 1fr 60px 70px 130px;
+  gap: 6px;
+  font-size: 13px;
+  padding: 3px 0;
+  border-bottom: 1px dashed #e2d4b6;
+}
+
+.log-entry em {
+  font-style: normal;
+  font-weight: 800;
+  color: #2e7d4f;
+  text-align: right;
+}
+
+.log-entry.bad em {
+  color: #c2392c;
+}

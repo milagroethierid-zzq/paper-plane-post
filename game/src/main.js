@@ -21,6 +21,7 @@ import { buildWorld } from './world.js';
 import { createRenderer } from './renderer.js';
 import { createControls } from './controls.js';
 import { createMenus } from './menus.js';
+import { logFlight } from './logbook.js';
 import { createPaperCrane } from './paperCrane.js';
 import { m4 } from './math3d.js';
 import { createSoundboard } from './soundboard.js';
@@ -136,9 +137,18 @@ function handlePresses() {
     sound.unlock();
     if (key === 'KeyM') sound.toggleMute();
     if (key === 'KeyI') controls.toggleInvert();
-    if (mode === 'title') {
+    if (mode === 'title' && menus.page !== 'title') {
+      // Codex and logbook pages over the title demo.
+      if (key === 'Escape' || key === 'Backspace') menus.title();
+      else if (key === 'ArrowRight' || key === 'KeyD') menus.codexStep(1);
+      else if (key === 'ArrowLeft' || key === 'KeyA') menus.codexStep(-1);
+      else if (key === 'KeyC') menus.codex();
+      else if (key === 'KeyL') menus.logbook();
+    } else if (mode === 'title') {
       const n = { Digit1: 1, Digit2: 2, Digit3: 3, Numpad1: 1, Numpad2: 2, Numpad3: 3, Enter: 1 }[key];
       if (n) startMission(n);
+      else if (key === 'KeyC') menus.codex();
+      else if (key === 'KeyL') menus.logbook();
     } else if (mode === 'play') {
       if ((key === 'Space' || key === 'MouseLeft') && session.state === 'ready') session.launch();
       else if (key === 'KeyP' || key === 'Escape') pause();
@@ -284,6 +294,8 @@ function startReplay() {
 function showReport() {
   session.result ??= scoreDelivery(session);
   mode = 'report';
+  if (!session.logged) logFlight(level.mission, session);
+  session.logged = true;
   menus.report(level.mission, session, recordResult(level.mission.id, session.result));
 }
 

@@ -43,6 +43,10 @@ with a soft landing. Your best result per mission is kept on your computer.
   stamps, a flight profile chart (altitude and airspeed over time, with rings, stalls, the par time
   and the touchdown marked), the touchdown graded GREASED to HARD with its six numbers, a flying
   discipline grade from A to E, and the flight log.
+- **Sorting office.** The title screen lists each route's rings, par, wind, thermals, gulls and
+  hazards, with your stamps; the **Codex** (C) holds the plane's numbers, every route, the hazards
+  and helpers and the scoring, all read from the constants the game flies by; the **Logbook** (L)
+  totals your flights, landings by grade, stamps per route and the latest entries.
 
 ## How to fly
 
@@ -89,6 +93,7 @@ jumps straight to a mission.
 - `glidePredictor.js`: the hands-off glide; `routeBeacons.js`: the dotted route to the pier
 - `flightRecorder.js`: poses, the altitude and speed profile, totals and the flight log
 - `crashReplay.js`: the slow-motion replay and its camera; `debrief.js`: the delivery receipt and its grades
+- `codex.js`, `logbook.js`: the reference pages and the flight log on this computer
 - `paperCrane.js`: something that circles high above the islands
 - `missions.js`, `scoring.js`, `menus.js`, `soundboard.js`, `controls.js`, `autopilot.js`, `main.js`
 

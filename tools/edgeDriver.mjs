@@ -18,7 +18,7 @@ const BROWSERS = [
 
 const KEYS = {
   KeyW: ['w', 87], KeyA: ['a', 65], KeyS: ['s', 83], KeyD: ['d', 68], KeyP: ['p', 80], KeyR: ['r', 82],
-  KeyM: ['m', 77], Space: [' ', 32], ShiftLeft: ['Shift', 16], Enter: ['Enter', 13], Escape: ['Escape', 27],
+  KeyM: ['m', 77], KeyC: ['c', 67], KeyL: ['l', 76], KeyI: ['i', 73], Space: [' ', 32], ShiftLeft: ['Shift', 16], Enter: ['Enter', 13], Escape: ['Escape', 27],
   ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39],
   Digit1: ['1', 49], Digit2: ['2', 50], Digit3: ['3', 51],
 };

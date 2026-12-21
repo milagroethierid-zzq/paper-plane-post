@@ -7,6 +7,18 @@ import { approachInfo, crashReason, judgeTouchdown } from './landing.js';
 import { POINTS, scoreDelivery } from './scoring.js';
 import { createFlightRecorder } from './flightRecorder.js';
 
+/** What the air and the birds do to a paper plane (also listed in the codex). */
+export const HAZARD = {
+  gullPaper: 0.22, // paper lost to one gull strike
+  gullSlow: 3, // m/s lost to one gull strike
+  sprayHeight: 3, // m above the waves where spray starts
+  sprayPaper: 0.16, // paper lost per second in the spray
+  ringPuff: 7, // m/s of upward puff from a ring
+  ringSpeed: 1.5, // m/s of speed from a ring
+  ringBreeze: 0.3, // breeze (boost) refilled by a ring
+  thermalBreeze: 0.05, // breeze refilled per second in a thermal
+};
+
 /** A short name for the touchdown limit that was broken. */
 function limitWord(landing) {
   return { speed: 'too fast', descent: 'too steep', heading: 'crooked' }[landing?.limit] ?? 'hard';
@@ -113,7 +125,7 @@ export function createFlightSession(mission, level) {
       this.wind = this.windAt(this.time);
       this.lift = this.thermalLift(plane.pos);
       this.inThermal = this.lift > 0.5;
-      if (this.inThermal) plane.boost = Math.min(1, plane.boost + 0.05 * dt);
+      if (this.inThermal) plane.boost = Math.min(1, plane.boost + HAZARD.thermalBreeze * dt);
       const prev = [...plane.pos];
       stepFlight(plane, input, { wind: this.wind, lift: this.lift }, dt);
 
@@ -121,9 +133,9 @@ export function createFlightSession(mission, level) {
         if (e.type === 'ring') {
           const pts = POINTS.ring + Math.round(POINTS.ringCentre * e.accuracy);
           this.ringPoints += pts;
-          plane.liftPuff += 7;
-          plane.speed = Math.min(plane.speed + 1.5, 30);
-          plane.boost = Math.min(1, plane.boost + 0.3);
+          plane.liftPuff += HAZARD.ringPuff;
+          plane.speed = Math.min(plane.speed + HAZARD.ringSpeed, 30);
+          plane.boost = Math.min(1, plane.boost + HAZARD.ringBreeze);
           effects.burst(e.ring.center);
           this.events.push('ring');
           this.say(e.accuracy > 0.75 ? `Bullseye! +${pts}` : `Ring ${e.ring.index + 1} +${pts}`, 'good');
@@ -138,8 +150,8 @@ export function createFlightSession(mission, level) {
       }
 
       if (gullHit) {
-        plane.paper = Math.max(0, plane.paper - 0.22);
-        plane.speed = Math.max(6, plane.speed - 3);
+        plane.paper = Math.max(0, plane.paper - HAZARD.gullPaper);
+        plane.speed = Math.max(6, plane.speed - HAZARD.gullSlow);
         this.events.push('gull');
         this.say('Gull strike! The paper is creased.', 'bad');
         this.recorder.note(this.time, 'gull', `gull strike, paper ${Math.round(plane.paper * 100)}%`);
@@ -154,9 +166,9 @@ export function createFlightSession(mission, level) {
       const clearance = plane.pos[1] - Math.max(ground, 0);
       const pl = pier.local(plane.pos);
       const onShortFinal = Math.abs(pl.across) < pier.width && pl.along > -60 && pl.along < pier.length;
-      this.sprayWarning = ground < 0.5 && clearance < 3 && !overDeck && !onShortFinal;
+      this.sprayWarning = ground < 0.5 && clearance < HAZARD.sprayHeight && !overDeck && !onShortFinal;
       if (this.sprayWarning) {
-        plane.paper = Math.max(0, plane.paper - 0.16 * dt);
+        plane.paper = Math.max(0, plane.paper - HAZARD.sprayPaper * dt);
         if (Math.random() < 0.5) effects.spray(plane.pos);
       }
       this.recorder.record(this.time, dt, plane, ground, this);

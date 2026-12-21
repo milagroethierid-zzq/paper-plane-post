@@ -4,6 +4,8 @@
 import { MISSIONS } from './missions.js';
 import { bestFor } from './scoring.js';
 import { createDebriefCard } from './debrief.js';
+import { CODEX_TABS, codexCount, renderCodexTab } from './codex.js';
+import { createLogbookBody } from './logbook.js';
 
 function el(tag, cls, html) {
   const e = document.createElement(tag);
@@ -62,12 +64,15 @@ function contentTotals() {
 
 export function createMenus(root, handlers) {
   let current = null;
+  let page = null; // title, codex, logbook, pause, report
+  let codexTab = 0;
 
   function show(node) {
     root.innerHTML = '';
     if (node) root.appendChild(node);
     root.classList.toggle('open', !!node);
     current = node;
+    page = null;
   }
 
   function button(label, onClick, cls = '') {
@@ -82,6 +87,47 @@ export function createMenus(root, handlers) {
   return {
     get open() {
       return !!current;
+    },
+
+    get page() {
+      return page;
+    },
+
+    /** The codex: four tabs of the numbers the game flies by. Left and Right switch tabs. */
+    codex(tab = codexTab) {
+      codexTab = (tab + CODEX_TABS.length) % CODEX_TABS.length;
+      const card = el('div', 'menu book-menu');
+      card.appendChild(el('div', 'board-line', 'SORTING OFFICE \u00b7 <b>CODEX</b>'));
+      const tabs = el('div', 'tabs');
+      CODEX_TABS.forEach(([name], i) => {
+        const t = button(`${name} <small>${codexCount(i)}</small>`, () => this.codex(i), i === codexTab ? 'tab on' : 'tab');
+        tabs.appendChild(t);
+      });
+      card.appendChild(tabs);
+      const entries = el('div', 'codex-grid');
+      renderCodexTab(entries, codexTab);
+      card.appendChild(entries);
+      const row = el('div', 'button-row');
+      row.appendChild(button('Back <kbd>Esc</kbd>', () => this.title()));
+      card.appendChild(row);
+      show(card);
+      page = 'codex';
+    },
+
+    logbook() {
+      const card = el('div', 'menu book-menu');
+      card.appendChild(el('div', 'board-line', 'SORTING OFFICE \u00b7 <b>LOGBOOK</b>'));
+      card.appendChild(createLogbookBody());
+      const row = el('div', 'button-row');
+      row.appendChild(button('Back <kbd>Esc</kbd>', () => this.title()));
+      card.appendChild(row);
+      show(card);
+      page = 'logbook';
+    },
+
+    /** Left / Right on the codex page. */
+    codexStep(d) {
+      if (page === 'codex') this.codex(codexTab + d);
     },
 
     title() {
@@ -111,10 +157,15 @@ export function createMenus(root, handlers) {
       });
       card.appendChild(list);
       card.appendChild(el('p', 'postmaster', `<b>Postmaster Wren:</b> \u201c${POSTMASTER[Math.floor(Math.random() * POSTMASTER.length)]}\u201d`));
+      const books = el('div', 'button-row books');
+      books.appendChild(button('Codex <kbd>C</kbd>', () => this.codex()));
+      books.appendChild(button('Logbook <kbd>L</kbd>', () => this.logbook()));
+      card.appendChild(books);
       card.appendChild(el('p', 'hint', 'Press <b>1</b>, <b>2</b> or <b>3</b>, or click a mission. Keyboard: W/S climb and dive, A/D bank, Shift boost, Space brake. Mouse: drag to steer.'));
       screen.appendChild(card);
       screen.appendChild(el('div', 'content-strip', contentTotals().map(([n, label]) => `<span><b>${n}</b> ${label}</span>`).join('<i>\u00b7</i>')));
       show(screen);
+      page = 'title';
     },
 
     pause(mission) {
