@@ -2,14 +2,17 @@
 // switches between the title demo, play, pause and the delivery report. A ?shot= scene
 // flies the autopilot to a set moment for the screenshots.
 
-// The flight itself first: the session, its recorder and the landing rules, the HUD and the
-// receipt; then the world, the renderer and the menus; then input, sound and the tools.
+// The flight first: the session and its recorder, the HUD, the receipt and the menus; then the
+// world and the renderer; then sound and the tools. (The dossier lists sources in this order.)
 import { createFlightSession } from './flightSession.js';
 import { predictGlide } from './glidePredictor.js';
 import { createHud } from './hud.js';
 import { missionByNumber, MISSIONS } from './missions.js';
 import { recordResult, scoreDelivery } from './scoring.js';
 import { createCrashReplay } from './crashReplay.js';
+import { createMenus } from './menus.js';
+import { logFlight } from './logbook.js';
+import { createControls } from './controls.js';
 import { createRouteBeacons } from './routeBeacons.js';
 import { createChaseCamera } from './chaseCamera.js';
 import { createRingCourse } from './envelopeRings.js';
@@ -19,9 +22,6 @@ import { buildPaperPlaneMesh } from './paperPlane.js';
 import { createHeightField, buildTerrain } from './terrain.js';
 import { buildWorld } from './world.js';
 import { createRenderer } from './renderer.js';
-import { createControls } from './controls.js';
-import { createMenus } from './menus.js';
-import { logFlight } from './logbook.js';
 import { createPaperCrane } from './paperCrane.js';
 import { m4 } from './math3d.js';
 import { createSoundboard } from './soundboard.js';
