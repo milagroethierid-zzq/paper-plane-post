@@ -27,7 +27,11 @@ function plane() {
       ['AIR BRAKE', `\u2212${FLIGHT.brakeDecel} m/s\u00b2`, 'free'],
       ['LANDING', `\u2264 ${LANDING_LIMITS.speed} m/s, sink \u2264 ${LANDING_LIMITS.descent} m/s`, `within ${deg(LANDING_LIMITS.heading)}, glide path ${deg(GLIDE_SLOPE)}`],
     ],
-  }, {
+  }];
+}
+
+function instruments() {
+  return [{
     name: 'The instrument panel',
     sub: 'six lit gauges and four panels',
     text: 'Green arcs and green words mean you are inside the limits; amber is a warning, red is trouble.',
@@ -84,6 +88,7 @@ function scoring() {
 
 export const CODEX_TABS = [
   ['PAPER PLANE', plane],
+  ['INSTRUMENTS', instruments],
   ['ROUTES', routes],
   ['HAZARDS & HELPERS', hazards],
   ['SCORING', scoring],

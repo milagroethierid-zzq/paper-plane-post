@@ -140,12 +140,14 @@ export function createFlightSession(mission, level) {
           this.events.push('ring');
           this.say(e.accuracy > 0.75 ? `Bullseye! +${pts}` : `Ring ${e.ring.index + 1} +${pts}`, 'good');
           this.recorder.totals.ringAccuracy.push(e.accuracy);
+          this.recorder.totals.ringResults[e.ring.index] = { ok: true, off: (1 - e.accuracy) * e.ring.radius, bullseye: e.accuracy > 0.75 };
           this.recorder.note(this.time, 'ring', `ring ${e.ring.index + 1}${e.accuracy > 0.75 ? ' bullseye' : ''}`);
         } else {
           this.events.push('miss');
           this.say(`Missed ring ${e.ring.index + 1}`, 'warn');
           this.recorder.note(this.time, 'miss', `missed ring ${e.ring.index + 1}`);
           this.recorder.totals.ringsMissed++;
+          this.recorder.totals.ringResults[e.ring.index] = { ok: false };
         }
       }
 

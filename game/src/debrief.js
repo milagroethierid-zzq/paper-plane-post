@@ -39,8 +39,11 @@ export function gradeDiscipline(session) {
   const acc = t.ringAccuracy.length ? t.ringAccuracy.reduce((a, b) => a + b, 0) / t.ringAccuracy.length : 0;
   const penalty = Math.min(1, t.stallSeconds * 0.06 + t.sprayRounds * 0.15 + t.gullStrikes * 0.2 + t.ringsMissed * 0.15);
   const score = 0.4 * band + 0.3 * acc + 0.3 * (1 - penalty);
-  const letter = score >= 0.85 ? 'A' : score >= 0.7 ? 'B' : score >= 0.55 ? 'C' : score >= 0.4 ? 'D' : 'E';
-  return { letter, score, band, acc };
+  let letter = score >= 0.85 ? 'A' : score >= 0.7 ? 'B' : score >= 0.55 ? 'C' : score >= 0.4 ? 'D' : 'E';
+  // Whatever came before, a flight that ends in a crash is graded D at best.
+  const capped = !!session.crash && letter < 'D';
+  if (capped) letter = 'D';
+  return { letter, score, band, acc, capped };
 }
 
 /** Altitude (filled, navy) and airspeed (teal) against time, with the flight's events marked. */
@@ -230,7 +233,18 @@ export function createDebriefCard(mission, session, saved) {
     causeChain(session).forEach((e, i) => chain.appendChild(el('span', `chip ${e.kind === 'crash' ? 'bad' : ''}`, `<b>${i + 1}</b> ${e.text} <small>${e.t.toFixed(1)}s</small>`)));
     left.appendChild(chain);
   }
-  left.appendChild(el('h3', null, `FLIGHT LOG <small>${session.recorder.log.length} entries</small>`));
+  const ringsRow = el('div', 'ring-results');
+  session.rings.rings.forEach((ring, i) => {
+    const r = t.ringResults[i];
+    const state = !r ? 'skip' : r.ok ? (r.bullseye ? 'bull' : 'ok') : 'miss';
+    const detail = !r ? 'not reached' : r.ok ? `${r.off.toFixed(1)} m off` : 'missed';
+    ringsRow.appendChild(el('div', `ring-cell ${state}`, `<b>${i + 1}</b><span>${state === 'bull' ? 'BULLSEYE' : state === 'ok' ? 'THROUGH' : state === 'miss' ? 'MISSED' : '\u2014'}</span><small>${detail}</small>`));
+  });
+  const bulls = t.ringResults.filter((r) => r?.bullseye).length;
+  left.appendChild(el('h3', null, `ENVELOPE RINGS <small>${session.rings.passedCount} of ${session.rings.rings.length} \u00b7 ${bulls} bullseye</small>`));
+  left.appendChild(ringsRow);
+  const shown = Math.min(6, session.recorder.log.length);
+  left.appendChild(el('h3', null, `FLIGHT LOG <small>${shown < session.recorder.log.length ? `latest ${shown} of ${session.recorder.log.length}` : `${shown} entries`}</small>`));
   const log = el('div', 'log');
   for (const e of session.recorder.log.slice(-6)) log.appendChild(el('div', `log-row ${e.kind}`, `<small>${e.t.toFixed(1)}s</small> ${e.text}`));
   left.appendChild(log);
@@ -245,11 +259,11 @@ export function createDebriefCard(mission, session, saved) {
     ? stat('SPEED', `${f.speed.toFixed(1)} m/s`, over(f.speed, LANDING_LIMITS.speed))
       + stat('SINK', `${f.descent.toFixed(1)} m/s`, over(f.descent, LANDING_LIMITS.descent))
       + stat('LINE-UP', `${f.heading.toFixed(0)}\u00b0 off`, over(f.heading, LANDING_LIMITS.heading / DEG))
-      + stat('BANK', `${f.bank.toFixed(0)}\u00b0`)
+      + stat('BANK', `${f.bank.toFixed(0)}\u00b0`, f.bank > 15 ? AMBER : null)
       + stat('OFF CENTRE', `${Math.abs(f.across).toFixed(1)} m`)
       + stat('FROM MARK', `${(f.along - 22).toFixed(0)} m`)
     : stat('SPEED', '\u2014') + stat('SINK', '\u2014') + stat('LINE-UP', '\u2014') + stat('BANK', '\u2014') + stat('OFF CENTRE', '\u2014') + stat('FROM MARK', '\u2014')));
-  right.appendChild(el('h3', null, `DISCIPLINE <b class="grade-letter">${discipline.letter}</b>`));
+  right.appendChild(el('h3', null, `DISCIPLINE ${discipline.capped ? '<small>capped by the crash</small>' : ''}<b class="grade-letter">${discipline.letter}</b>`));
   right.appendChild(el('div', 'bars', bar('In the glide band', discipline.band, NAVY) + bar('Ring accuracy', discipline.acc, AMBER)));
   right.appendChild(el('div', 'stats', stat('STALLS', `${t.stallSeconds.toFixed(1)} s`, t.stallSeconds > 0 ? AMBER : null)
     + stat('SPRAY', `${t.sprayRounds}\u00d7`, t.sprayRounds ? AMBER : null)
@@ -259,7 +273,7 @@ export function createDebriefCard(mission, session, saved) {
     + stat('FLOWN', `${(t.distance / 1000).toFixed(2)} km`)));
   const table = el('table', 'score-table');
   for (const [name, detail, pts] of result.rows) table.appendChild(el('tr', null, `<td>${name}</td><td>${detail}</td><td>${pts}</td>`));
-  table.appendChild(el('tr', 'total', `<td>Total</td><td>${saved.isNew ? 'new best!' : `best ${saved.best.total}`}</td><td>${result.total}</td>`));
+  table.appendChild(el('tr', 'total', `<td>Total</td><td>${saved.isNew ? 'new best!' : !result.delivered ? 'not a delivery: no best' : `best ${saved.best?.total ?? '\u2014'}`}</td><td>${result.total}</td>`));
   right.appendChild(table);
   body.appendChild(right);
   card.appendChild(body);

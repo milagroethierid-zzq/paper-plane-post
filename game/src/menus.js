@@ -138,6 +138,7 @@ export function createMenus(root, handlers) {
       card.appendChild(el('div', 'board-line', `SORTING OFFICE \u00b7 ${MISSIONS.length} ROUTES \u00b7 <b>${stamps} OF ${MISSIONS.length * 3} STAMPS</b>`));
       card.appendChild(el('div', 'logo', '<span class="logo-plane">\u2708</span> Paper Plane Post'));
       card.appendChild(el('p', 'tagline', 'Fold. Launch. Deliver. A gliding postal service between sunrise islands.'));
+      card.appendChild(el('div', 'board-line routes-line', 'CHOOSE A ROUTE'));
       const list = el('div', 'mission-list');
       MISSIONS.forEach((m, i) => {
         const best = bests[i];
@@ -156,13 +157,15 @@ export function createMenus(root, handlers) {
         list.appendChild(c);
       });
       card.appendChild(list);
-      card.appendChild(el('p', 'postmaster', `<b>Postmaster Wren:</b> \u201c${POSTMASTER[Math.floor(Math.random() * POSTMASTER.length)]}\u201d`));
       const books = el('div', 'button-row books');
       books.appendChild(button('Codex <kbd>C</kbd>', () => this.codex()));
       books.appendChild(button('Logbook <kbd>L</kbd>', () => this.logbook()));
       card.appendChild(books);
-      card.appendChild(el('p', 'hint', 'Press <b>1</b>, <b>2</b> or <b>3</b>, or click a mission. Keyboard: W/S climb and dive, A/D bank, Shift boost, Space brake. Mouse: drag to steer.'));
+      card.appendChild(el('p', 'hint', 'Press <b>1</b>, <b>2</b> or <b>3</b>, or click a route. W/S climb and dive, A/D bank, Shift boost, Space brake; or drag the mouse to steer.'));
       screen.appendChild(card);
+      // The postmaster's line, in its own card over the open sky.
+      screen.appendChild(el('div', 'quote-card', `<small>POSTMASTER WREN \u00b7 LANTERN ISLE</small><p>\u201c${POSTMASTER[Math.floor(Math.random() * POSTMASTER.length)]}\u201d</p>`));
+      screen.appendChild(el('div', 'live-tag', '<i></i> LIVE \u00b7 THE MORNING ROUND'));
       screen.appendChild(el('div', 'content-strip', contentTotals().map(([n, label]) => `<span><b>${n}</b> ${label}</span>`).join('<i>\u00b7</i>')));
       show(screen);
       page = 'title';

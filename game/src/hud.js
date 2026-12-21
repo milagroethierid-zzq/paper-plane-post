@@ -584,15 +584,19 @@ export function createHud(canvas) {
       const bug = headingDegrees(yawTowards(plane.pos, targetPoint));
       const heading = headingDegrees(plane.yaw);
 
-      if (session.state === 'flying' || session.state === 'ready') {
-        targetMarker(ctx, s, camera, W, H, targetPoint, next ? `RING ${next.index + 1}  ${Math.round(targetDist)} m` : `PIER  ${Math.round(targetDist)} m`);
-      }
+      // Where the target sits on screen: a panel in front of it fades, and its label is drawn last.
+      const showTarget = session.state === 'flying' || session.state === 'ready';
+      const tp = showTarget ? camera.project(targetPoint, W, H) : null;
+      const covers = (x, y, w, h) => !!tp && !tp.behind && tp.x > x - 24 * s && tp.x < x + w + 24 * s && tp.y > y - 24 * s && tp.y < y + h + 24 * s;
+      const FADED = 0.28;
 
       headingTape(ctx, W / 2, 14 * s, 420 * s, s, heading, bug);
 
       // Left column: mission checklist, airspeed, and the landing approach on final.
       const lx = 16 * s;
       let ly = 14 * s;
+      const onFinal = session.approach?.active && !next && session.state === 'flying';
+      ctx.globalAlpha = covers(lx, ly, 300 * s, (onFinal ? 450 : 268) * s) ? FADED : 1;
       ly += missionPanel(ctx, lx, ly, s, session) + 10 * s;
       ly += airspeedPanel(ctx, lx, ly, s, plane) + 10 * s;
       if (session.approach?.active && !next && session.state === 'flying') approachPanel(ctx, lx, ly, s, session.approach, plane);
@@ -601,6 +605,7 @@ export function createHud(canvas) {
       const rw = 250 * s;
       const rx = W - rw - 16 * s;
       let ry = 14 * s;
+      ctx.globalAlpha = covers(rx, ry, rw, 330 * s) ? FADED : 1;
       panel(ctx, rx, ry, rw, 78 * s);
       const late = session.time > mission.parTime;
       header(ctx, rx, ry, rw, s, 'DELIVERY', `PAR ${mission.parTime} s`, late ? RED : LABEL);
@@ -610,6 +615,7 @@ export function createHud(canvas) {
       ry += 88 * s;
       ry += altitudePanel(ctx, rx, ry, s, session, options.agl ?? plane.pos[1]) + 10 * s;
       const wind = windPanel(ctx, rx, ry, s, session);
+      ctx.globalAlpha = 1;
 
       handsOffLine(ctx, s, camera, W, H, session.state === 'flying' ? options.prediction : null);
 
@@ -618,6 +624,7 @@ export function createHud(canvas) {
       const ph = 150 * s;
       const px = W / 2 - pw / 2;
       const py = H - ph - 12 * s;
+      ctx.globalAlpha = covers(px, py, pw, ph) ? FADED : 1;
       panel(ctx, px, py, pw, ph);
       const r = 56 * s;
       const gy = py + ph / 2 + 2 * s;
@@ -633,6 +640,9 @@ export function createHud(canvas) {
       compass(ctx, px + 474 * s, gy, r, s, heading, bug);
       barGauge(ctx, px + 556 * s, py + 26 * s, 30 * s, ph - 58 * s, s, 'BREEZE', plane.boost, '#8fd3ff', 0.15);
       barGauge(ctx, px + 598 * s, py + 26 * s, 30 * s, ph - 58 * s, s, 'PAPER', plane.paper, '#f6efe0', 0.35);
+      ctx.globalAlpha = 1;
+
+      if (showTarget) targetMarker(ctx, s, camera, W, H, targetPoint, next ? `RING ${next.index + 1}  ${Math.round(targetDist)} m` : `PIER  ${Math.round(targetDist)} m`);
 
       // Advice strip over the panel: what the air is doing to you, and the correction for it.
       let advice = null;

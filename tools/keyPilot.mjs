@@ -57,20 +57,35 @@ export function keyPilot(snap, mission, memory) {
       keys.delete('KeyS');
       keys.add('KeyW');
     }
-    // Close in, the pier's own line matters more than the aim point: correct sideways only while
-    // the nose stays within 20 degrees of it (crosswinds need a crab), and otherwise turn back onto it first.
-    const lineErr = wrap(snap.heading - p.yaw / DEG);
-    if (Math.abs(across) > 2) {
-      keys.delete(across > 0 ? 'KeyD' : 'KeyA');
-      const towardCentre = across > 0 ? -1 : 1;
-      if (Math.abs(yawErr) < 10 && lineErr * towardCentre < 20) keys.add(across > 0 ? 'KeyA' : 'KeyD');
+    // Close in, fly the pier's line by the ground track (heading minus the wind's drift), aiming a
+    // little towards the centreline; never let the nose stray far past the touchdown limit.
+    // The track over the last few metres flown (one frame apart is too noisy).
+    const hist = memory.hist ?? [];
+    let prev = null;
+    for (let i = hist.length - 1; i >= 0; i--) {
+      if (Math.hypot(pos[0] - hist[i][0], pos[2] - hist[i][2]) >= 5) {
+        prev = hist[i];
+        break;
+      }
     }
-    if (along > -120 && Math.abs(lineErr) > 24) {
+    const moved = prev ? 5 : 0;
+    if (along > -160 && moved > 0.4) {
+      const track = Math.atan2(pos[0] - prev[0], -(pos[2] - prev[2])) / DEG;
+      const wantTrack = p.yaw / DEG + Math.max(-12, Math.min(12, -across * 1.2));
+      const trackErr = wrap(wantTrack - track);
       keys.delete('KeyA');
       keys.delete('KeyD');
-      keys.add(lineErr > 0 ? 'KeyA' : 'KeyD');
+      if (trackErr > 2) keys.add('KeyD');
+      else if (trackErr < -2) keys.add('KeyA');
+      const lineErr = wrap(snap.heading - p.yaw / DEG);
+      if (Math.abs(lineErr) > 26) {
+        keys.delete('KeyA');
+        keys.delete('KeyD');
+        keys.add(lineErr > 0 ? 'KeyA' : 'KeyD');
+      }
     }
   }
+  memory.hist = [...(memory.hist ?? []).slice(-60), [...pos]];
   return keys;
 }
 

@@ -12,7 +12,7 @@ import { MISSIONS } from '../game/src/missions.js';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const port = 8124;
-const SLOW = 'timescale=0.3'; // slow motion, so a software renderer gives the key pilot enough frames
+const SLOW = 'timescale=0.2'; // slow motion, so a software renderer gives the key pilot enough frames
 const only = Number(process.argv[2]) || null;
 const DEG = Math.PI / 180;
 const results = [];
@@ -49,7 +49,7 @@ try {
     s = await snap(browser);
     check(s.state === 'ready', `mission ${mission.number}: waits on the tower`);
     await browser.press('Space');
-    await sleep(300);
+    await browser.waitFor("window.__ppp.snapshot().state === 'flying'", 10000).catch(() => null);
     s = await snap(browser);
     check(s.state === 'flying' && s.speed > 5, `mission ${mission.number}: Space launches the plane (speed ${s.speed})`);
 
@@ -120,7 +120,7 @@ try {
     await sleep(800);
     await browser.mouse('mousePressed', 320, 180);
     await browser.mouse('mouseReleased', 320, 180);
-    await sleep(300);
+    await browser.waitFor("window.__ppp.snapshot().state === 'flying'", 10000).catch(() => null);
     s = await snap(browser);
     check(s.state === 'flying', 'a mouse click launches the plane');
     const before = s.heading;

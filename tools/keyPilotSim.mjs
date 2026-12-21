@@ -1,6 +1,6 @@
 // Flies the playtest's keyboard pilot in Node, deciding only every N simulation steps the way
 // a slow browser does, to check it can finish every mission before a long browser run.
-// node tools/keyPilotSim.mjs [--every 10]
+// node tools/keyPilotSim.mjs [--every 10] [--lag 6]   (lag: steps before a decision reaches the keys)
 
 import { MISSIONS } from '../game/src/missions.js';
 import { createHeightField } from '../game/src/terrain.js';
@@ -15,11 +15,13 @@ globalThis.performance ??= { now: () => 0 };
 const stubRenderer = { createMesh: () => ({}) };
 const at = process.argv.indexOf('--every');
 const everyList = at > 0 ? [Number(process.argv[at + 1])] : [1, 6, 12, 20];
+const lagAt = process.argv.indexOf('--lag');
+const lag = lagAt > 0 ? Number(process.argv[lagAt + 1]) : 0;
 
 function snapshotOf(session) {
   const p = session.plane;
   return {
-    pos: p.pos,
+    pos: [...p.pos],
     heading: (p.yaw * 180) / Math.PI,
     speed: p.speed,
     vy: p.vy,
@@ -45,9 +47,11 @@ for (const every of everyList) {
     session.launch();
     const memory = {};
     let keys = new Set();
+    const pending = [];
     let steps = 0;
     while (session.state === 'flying' || session.state === 'rollout') {
-      if (steps % every === 0) keys = keyPilot(snapshotOf(session), mission, memory);
+      if (steps % every === 0) pending.push({ at: steps + lag, keys: keyPilot(snapshotOf(session), mission, memory) });
+      while (pending.length && pending[0].at <= steps) keys = pending.shift().keys;
       const input = {
         pitch: (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0),
         turn: (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0),

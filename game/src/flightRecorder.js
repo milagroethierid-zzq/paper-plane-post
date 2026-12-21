@@ -23,6 +23,7 @@ export function createFlightRecorder() {
     flightSeconds: 0,
     bandSeconds: 0,
     ringAccuracy: [],
+    ringResults: [], // by ring index: { ok, off (m from centre), bullseye }
   };
 
   return {

@@ -50,10 +50,11 @@ export function bestFor(missionId) {
   return readAll()[missionId] || null;
 }
 
-/** Saves the result if it beats the stored best; returns { best, isNew }. */
+/** Saves a delivery if it beats the stored best; returns { best, isNew }. A failed flight is never a best. */
 export function recordResult(missionId, result) {
   const all = readAll();
   const old = all[missionId];
+  if (!result.delivered) return { best: old ?? null, isNew: false };
   const isNew = !old || result.total > old.total || (result.stars > (old.stars || 0));
   if (isNew) {
     all[missionId] = { total: Math.max(result.total, old?.total || 0), stars: Math.max(result.stars, old?.stars || 0) };

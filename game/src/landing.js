@@ -94,7 +94,8 @@ export function judgeTouchdown(plane, pier) {
   const soft = 1 - descent / LANDING_LIMITS.descent;
   const slow = 1 - clamp((plane.speed - 9) / (LANDING_LIMITS.speed - 9), 0, 1);
   const spot = 1 - clamp(Math.abs(l.along - 22) / 60, 0, 1);
-  const quality = clamp(0.3 * soft + 0.25 * slow + 0.25 * centre + 0.2 * spot, 0, 1);
+  const level = 1 - clamp(Math.abs(plane.roll) / (30 * DEG), 0, 1);
+  const quality = clamp(0.25 * soft + 0.2 * slow + 0.2 * centre + 0.15 * spot + 0.2 * level, 0, 1);
   return { ok: true, facts, reason: quality > 0.8 ? 'Feather-soft landing!' : quality > 0.55 ? 'Smooth landing.' : 'Firm, but delivered.', quality };
 }
 
