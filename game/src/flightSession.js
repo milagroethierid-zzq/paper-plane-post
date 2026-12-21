@@ -5,6 +5,12 @@ import { DEG, clamp, smoothstep, v3 } from './math3d.js';
 import { createPlaneState, stepFlight } from './paperPlane.js';
 import { approachInfo, crashReason, judgeTouchdown } from './landing.js';
 import { POINTS, scoreDelivery } from './scoring.js';
+import { createFlightRecorder } from './flightRecorder.js';
+
+/** A short name for the touchdown limit that was broken. */
+function limitWord(landing) {
+  return { speed: 'too fast', descent: 'too steep', heading: 'crooked' }[landing?.limit] ?? 'hard';
+}
 
 export function createFlightSession(mission, level) {
   const { heightAt, pier, launchPos, rings, gulls, effects } = level;
@@ -30,6 +36,7 @@ export function createFlightSession(mission, level) {
     sprayWarning: false,
     approach: null,
     endTimer: 0,
+    recorder: createFlightRecorder(),
 
     say(text, tone = 'info', ttl = 2.2) {
       this.messages.push({ text, tone, ttl, age: 0 });
@@ -64,9 +71,18 @@ export function createFlightSession(mission, level) {
       this.result = scoreDelivery(this);
     },
 
-    crashWith(reason) {
+    /** kind: 'sea', 'land', 'pier' (a touchdown outside the limits) or 'paper' (soaked through). */
+    crashWith(reason, kind) {
       this.state = 'crashed';
-      this.crash = { reason, at: [...plane.pos] };
+      this.crash = {
+        reason,
+        kind,
+        t: this.time,
+        at: [...plane.pos],
+        impact: { speed: plane.speed, sink: Math.max(0, -plane.vy), pitch: plane.pitch, roll: plane.roll, paper: plane.paper },
+      };
+      const what = { sea: 'hit the sea', land: 'hit the hillside', pier: `${limitWord(this.landing)} onto the pier`, paper: 'paper soaked through' }[kind];
+      this.recorder.note(this.time, 'crash', kind === 'paper' ? what : `${what} at ${plane.speed.toFixed(1)} m/s`);
       this.endTimer = 0;
       this.events.push('crash');
       effects.burst(plane.pos, [[1, 1, 1], [0.92, 0.9, 0.85]], 50);
@@ -111,9 +127,13 @@ export function createFlightSession(mission, level) {
           effects.burst(e.ring.center);
           this.events.push('ring');
           this.say(e.accuracy > 0.75 ? `Bullseye! +${pts}` : `Ring ${e.ring.index + 1} +${pts}`, 'good');
+          this.recorder.totals.ringAccuracy.push(e.accuracy);
+          this.recorder.note(this.time, 'ring', `ring ${e.ring.index + 1}${e.accuracy > 0.75 ? ' bullseye' : ''}`);
         } else {
           this.events.push('miss');
           this.say(`Missed ring ${e.ring.index + 1}`, 'warn');
+          this.recorder.note(this.time, 'miss', `missed ring ${e.ring.index + 1}`);
+          this.recorder.totals.ringsMissed++;
         }
       }
 
@@ -122,6 +142,8 @@ export function createFlightSession(mission, level) {
         plane.speed = Math.max(6, plane.speed - 3);
         this.events.push('gull');
         this.say('Gull strike! The paper is creased.', 'bad');
+        this.recorder.note(this.time, 'gull', `gull strike, paper ${Math.round(plane.paper * 100)}%`);
+        this.recorder.totals.gullStrikes++;
       }
 
       const ground = heightAt(plane.pos[0], plane.pos[2]);
@@ -137,6 +159,7 @@ export function createFlightSession(mission, level) {
         plane.paper = Math.max(0, plane.paper - 0.16 * dt);
         if (Math.random() < 0.5) effects.spray(plane.pos);
       }
+      this.recorder.record(this.time, dt, plane, ground, this);
 
       if (overDeck && plane.pos[1] - pier.deck < 0.5) {
         const verdict = judgeTouchdown(plane, pier);
@@ -145,16 +168,17 @@ export function createFlightSession(mission, level) {
           this.state = 'rollout';
           plane.pos[1] = pier.deck + 0.35;
           this.events.push('touchdown');
+          this.recorder.note(this.time, 'touchdown', verdict.reason);
           this.say(verdict.reason, 'good', 3.5);
         } else {
           this.landing = verdict;
-          this.crashWith(verdict.reason);
+          this.crashWith(verdict.reason, 'pier');
         }
         return;
       }
-      if (ground > 0.5 && plane.pos[1] < ground + 0.5) return this.crashWith(crashReason(plane, pier, ground));
-      if (ground <= 0.5 && plane.pos[1] < 0.3 && !overDeck) return this.crashWith(crashReason(plane, pier, ground));
-      if (plane.paper <= 0) return this.crashWith('The paper got soaked through and folded up.');
+      if (ground > 0.5 && plane.pos[1] < ground + 0.5) return this.crashWith(crashReason(plane, pier, ground), 'land');
+      if (ground <= 0.5 && plane.pos[1] < 0.3 && !overDeck) return this.crashWith(crashReason(plane, pier, ground), 'sea');
+      if (plane.paper <= 0) return this.crashWith('The paper got soaked through and folded up.', 'paper');
     },
 
     stepRollout(dt) {

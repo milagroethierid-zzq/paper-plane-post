@@ -79,21 +79,23 @@ export function judgeTouchdown(plane, pier) {
   const l = pier.local(plane.pos);
   const descent = Math.max(0, -plane.vy);
   const headingError = Math.abs(wrapAngle(plane.yaw - pier.yaw));
+  // What the debrief reports about the touchdown, landed or not.
+  const facts = { speed: plane.speed, descent, heading: headingError / DEG, bank: Math.abs(plane.roll) / DEG, across: l.across, along: l.along };
   if (plane.speed > LANDING_LIMITS.speed) {
-    return { ok: false, reason: `Too fast: ${plane.speed.toFixed(1)} m/s (max ${LANDING_LIMITS.speed}). Use Space to air-brake.` };
+    return { ok: false, facts, limit: 'speed', reason: `Too fast: ${plane.speed.toFixed(1)} m/s (max ${LANDING_LIMITS.speed}). Use Space to air-brake.` };
   }
   if (descent > LANDING_LIMITS.descent) {
-    return { ok: false, reason: `Too steep: sinking ${descent.toFixed(1)} m/s (max ${LANDING_LIMITS.descent}). Flare with W.` };
+    return { ok: false, facts, limit: 'descent', reason: `Too steep: sinking ${descent.toFixed(1)} m/s (max ${LANDING_LIMITS.descent}). Flare with W.` };
   }
   if (headingError > LANDING_LIMITS.heading) {
-    return { ok: false, reason: `Crooked approach: ${Math.round(headingError / DEG)} degrees off the pier line.` };
+    return { ok: false, facts, limit: 'heading', reason: `Crooked approach: ${Math.round(headingError / DEG)} degrees off the pier line.` };
   }
   const centre = 1 - clamp(Math.abs(l.across) / (pier.width / 2), 0, 1);
   const soft = 1 - descent / LANDING_LIMITS.descent;
   const slow = 1 - clamp((plane.speed - 9) / (LANDING_LIMITS.speed - 9), 0, 1);
   const spot = 1 - clamp(Math.abs(l.along - 22) / 60, 0, 1);
   const quality = clamp(0.3 * soft + 0.25 * slow + 0.25 * centre + 0.2 * spot, 0, 1);
-  return { ok: true, reason: quality > 0.8 ? 'Feather-soft landing!' : quality > 0.55 ? 'Smooth landing.' : 'Firm, but delivered.', quality };
+  return { ok: true, facts, reason: quality > 0.8 ? 'Feather-soft landing!' : quality > 0.55 ? 'Smooth landing.' : 'Firm, but delivered.', quality };
 }
 
 /** Why a crash happened somewhere other than the deck. */

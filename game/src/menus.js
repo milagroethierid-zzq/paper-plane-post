@@ -1,8 +1,9 @@
 // The paper menus laid over the game: title screen with mission cards, pause card and the
-// delivery report with stars. Every button works with the mouse and with the keyboard.
+// delivery receipt (built by debrief.js). Every button works with the mouse and with the keyboard.
 
 import { MISSIONS } from './missions.js';
 import { bestFor } from './scoring.js';
+import { createDebriefCard } from './debrief.js';
 
 function el(tag, cls, html) {
   const e = document.createElement(tag);
@@ -11,8 +12,52 @@ function el(tag, cls, html) {
   return e;
 }
 
-function starString(n) {
-  return '\u2605'.repeat(n) + '\u2606'.repeat(3 - n);
+const POSTMASTER = [
+  "The wind doesn't read addresses. You do.",
+  'Fold it crisp, fly it slow, set it down soft.',
+  'Gulls think every letter is a sandwich. Go around them.',
+  'Low? Find a thermal. Fast? Find the brake.',
+  'A soggy letter is still a letter. A sunk one is not.',
+];
+
+/** The numbers on a mission card, all read from the mission itself. */
+function missionFacts(m) {
+  const wind = Math.hypot(m.wind.x, m.wind.z);
+  return [
+    ['RINGS', m.rings.length],
+    ['PAR', `${m.parTime} s`],
+    ['WIND', `${wind.toFixed(1)} m/s`],
+    ['THERMALS', m.thermals.length],
+    ['GULLS', m.flocks.reduce((n, f) => n + f.count, 0)],
+    ['RING SIZE', `${m.rings[0].r * 2} m`],
+  ];
+}
+
+function missionHazards(m) {
+  const out = [];
+  if (Math.hypot(m.wind.x, m.wind.z) > 2.5) out.push('CROSSWIND');
+  if (m.rings[0].r < 10) out.push('NARROW RINGS');
+  if (m.islands.some((i) => i.h > 100)) out.push('RIDGE');
+  if (m.flocks.length > 1) out.push('GULL FLOCKS');
+  else if (m.flocks.length) out.push('GULLS');
+  if (m.wind.gust > 1.2) out.push('GUSTS');
+  return out;
+}
+
+/** What the game holds, counted from the mission data rather than written by hand. */
+function contentTotals() {
+  const sum = (f) => MISSIONS.reduce((n, m) => n + f(m), 0);
+  return [
+    [MISSIONS.length, 'routes'],
+    [sum((m) => m.rings.length), 'envelope rings'],
+    [sum((m) => m.islands.length), 'islands'],
+    [MISSIONS.length, 'piers'],
+    [sum((m) => m.thermals.length), 'thermals'],
+    [sum((m) => m.flocks.reduce((n, f) => n + f.count, 0)), 'gulls'],
+    [MISSIONS.length, 'skies'],
+    [6, 'instruments'],
+    [MISSIONS.length * 3, 'stamps'],
+  ];
 }
 
 export function createMenus(root, handlers) {
@@ -40,17 +85,24 @@ export function createMenus(root, handlers) {
     },
 
     title() {
+      const screen = el('div', 'title-screen');
       const card = el('div', 'menu title-menu');
+      const bests = MISSIONS.map((m) => bestFor(m.id));
+      const stamps = bests.reduce((n, b) => n + (b?.stars ?? 0), 0);
+      card.appendChild(el('div', 'board-line', `SORTING OFFICE \u00b7 ${MISSIONS.length} ROUTES \u00b7 <b>${stamps} OF ${MISSIONS.length * 3} STAMPS</b>`));
       card.appendChild(el('div', 'logo', '<span class="logo-plane">\u2708</span> Paper Plane Post'));
       card.appendChild(el('p', 'tagline', 'Fold. Launch. Deliver. A gliding postal service between sunrise islands.'));
       const list = el('div', 'mission-list');
-      MISSIONS.forEach((m) => {
-        const best = bestFor(m.id);
+      MISSIONS.forEach((m, i) => {
+        const best = bests[i];
+        const facts = missionFacts(m);
         const c = el('button', 'mission-card');
-        c.innerHTML = `<span class="mission-num">${m.number}</span>
+        c.innerHTML = `<span class="mission-top"><span class="mission-num">${m.number}</span><span class="mission-time">${m.timeOfDay}</span></span>
           <span class="mission-name">${m.name}</span>
           <span class="mission-goal">${m.goal}</span>
-          <span class="mission-best">${best ? `${starString(best.stars)}  best ${best.total}` : starString(0)}</span>`;
+          <span class="mission-facts">${facts.map(([k, v]) => `<span><small>${k}</small><b>${v}</b></span>`).join('')}</span>
+          <span class="mission-hazards">${missionHazards(m).map((h) => `<em>${h}</em>`).join('')}</span>
+          <span class="mission-best"><span class="dots">${[0, 1, 2].map((k) => `<i class="${(best?.stars ?? 0) > k ? 'on' : ''}"></i>`).join('')}</span>${best ? `best ${best.total}` : 'not flown yet'}</span>`;
         c.addEventListener('click', (e) => {
           e.stopPropagation();
           handlers.start(m.number);
@@ -58,8 +110,11 @@ export function createMenus(root, handlers) {
         list.appendChild(c);
       });
       card.appendChild(list);
+      card.appendChild(el('p', 'postmaster', `<b>Postmaster Wren:</b> \u201c${POSTMASTER[Math.floor(Math.random() * POSTMASTER.length)]}\u201d`));
       card.appendChild(el('p', 'hint', 'Press <b>1</b>, <b>2</b> or <b>3</b>, or click a mission. Keyboard: W/S climb and dive, A/D bank, Shift boost, Space brake. Mouse: drag to steer.'));
-      show(card);
+      screen.appendChild(card);
+      screen.appendChild(el('div', 'content-strip', contentTotals().map(([n, label]) => `<span><b>${n}</b> ${label}</span>`).join('<i>\u00b7</i>')));
+      show(screen);
     },
 
     pause(mission) {
@@ -76,18 +131,7 @@ export function createMenus(root, handlers) {
 
     report(mission, session, saved) {
       const result = session.result;
-      const card = el('div', 'menu report-menu');
-      card.appendChild(el('h2', null, result.delivered ? 'Delivered!' : 'Not delivered'));
-      card.appendChild(el('div', 'stars', starString(result.stars)));
-      if (!result.delivered) card.appendChild(el('p', 'reason', session.crash?.reason ?? 'The letter did not arrive.'));
-      else card.appendChild(el('p', 'reason good', session.landing.reason));
-      const table = el('table', 'score-table');
-      for (const [name, detail, pts] of result.rows) {
-        table.appendChild(el('tr', null, `<td>${name}</td><td>${detail}</td><td>${pts}</td>`));
-      }
-      table.appendChild(el('tr', 'total', `<td>Total</td><td></td><td>${result.total}</td>`));
-      card.appendChild(table);
-      card.appendChild(el('p', 'best', saved.isNew ? 'New best on this computer!' : `Best on this computer: ${saved.best.total} ${starString(saved.best.stars)}`));
+      const card = createDebriefCard(mission, session, saved);
       const row = el('div', 'button-row');
       row.appendChild(button('Fly again <kbd>R</kbd>', handlers.restart));
       if (result.delivered && mission.number < MISSIONS.length) row.appendChild(button('Next mission <kbd>Enter</kbd>', handlers.next, 'primary'));

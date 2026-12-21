@@ -46,6 +46,7 @@ export const MISSIONS = [
     goal: 'Rings, then a gentle landing',
     seed: 11,
     sky: DAWN,
+    timeOfDay: 'DAWN',
     bounds: [-900, -1700, 900, 400],
     islands: [
       { x: 0, z: 40, r: 300, h: 74, stretch: 1.15, rot: 0.3 },
@@ -80,6 +81,7 @@ export const MISSIONS = [
     goal: 'Narrow rings in a crosswind',
     seed: 23,
     sky: GOLDEN,
+    timeOfDay: 'AFTERNOON',
     bounds: [-500, -900, 1700, 500],
     islands: [
       { x: -20, z: 40, r: 280, h: 66, stretch: 1.2, rot: -0.2 },
@@ -113,6 +115,7 @@ export const MISSIONS = [
     goal: 'Climb on thermals, beat the par time',
     seed: 37,
     sky: SUNSET,
+    timeOfDay: 'SUNSET',
     bounds: [-900, -1950, 900, 400],
     islands: [
       { x: 0, z: 60, r: 260, h: 60, stretch: 1.1, rot: 0.5 },

@@ -2,24 +2,30 @@
 // switches between the title demo, play, pause and the delivery report. A ?shot= scene
 // flies the autopilot to a set moment for the screenshots.
 
-import { createRenderer } from './renderer.js';
-import { createHeightField, buildTerrain } from './terrain.js';
-import { buildWorld } from './world.js';
-import { buildPaperPlaneMesh } from './paperPlane.js';
+// The flight itself first: the session, its recorder and the landing rules, the HUD and the
+// receipt; then the world, the renderer and the menus; then input, sound and the tools.
+import { createFlightSession } from './flightSession.js';
+import { predictGlide } from './glidePredictor.js';
+import { createHud } from './hud.js';
+import { missionByNumber, MISSIONS } from './missions.js';
+import { recordResult, scoreDelivery } from './scoring.js';
+import { createCrashReplay } from './crashReplay.js';
+import { createRouteBeacons } from './routeBeacons.js';
+import { createChaseCamera } from './chaseCamera.js';
 import { createRingCourse } from './envelopeRings.js';
 import { createGullFlocks } from './gulls.js';
 import { createEffects } from './effects.js';
-import { createChaseCamera } from './chaseCamera.js';
+import { buildPaperPlaneMesh } from './paperPlane.js';
+import { createHeightField, buildTerrain } from './terrain.js';
+import { buildWorld } from './world.js';
+import { createRenderer } from './renderer.js';
 import { createControls } from './controls.js';
-import { createHud } from './hud.js';
-import { createSoundboard } from './soundboard.js';
 import { createMenus } from './menus.js';
-import { createFlightSession } from './flightSession.js';
-import { createAutopilot } from './autopilot.js';
-import { missionByNumber, MISSIONS } from './missions.js';
-import { recordResult } from './scoring.js';
-import { applyPaperGrain } from './paperGrain.js';
+import { createPaperCrane } from './paperCrane.js';
 import { m4 } from './math3d.js';
+import { createSoundboard } from './soundboard.js';
+import { createAutopilot } from './autopilot.js';
+import { applyPaperGrain } from './paperGrain.js';
 import { SHOT_SCENES } from './shotScenes.js';
 
 const STEP = 1 / 60;
@@ -47,13 +53,16 @@ const hud = createHud(hudCanvas);
 const sound = createSoundboard();
 const camera = createChaseCamera();
 const autopilot = createAutopilot();
+const route = createRouteBeacons();
+const crane = createPaperCrane(renderer);
 const params = new URLSearchParams(location.search);
 
 const staticCache = new Map();
 let level = null;
 let session = null;
-let mode = 'title'; // title, play, paused, report
+let mode = 'title'; // title, play, paused, replay, report
 let reportTimer = 0;
+let replay = null;
 let clock = 0;
 
 /** Builds (once per mission) the terrain and props, and fresh rings, gulls and effects. */
@@ -99,6 +108,7 @@ function startMission(n) {
   menus.hide();
   mode = 'play';
   reportTimer = 0;
+  replay = null;
 }
 
 function toTitle() {
@@ -137,6 +147,10 @@ function handlePresses() {
       if (key === 'KeyP') resume();
       else if (key === 'KeyR') startMission(level.mission.number);
       else if (key === 'Escape') toTitle();
+    } else if (mode === 'replay') {
+      if (key === 'Space' || key === 'Enter' || key === 'MouseLeft') replay.finish();
+      else if (key === 'KeyR') startMission(level.mission.number);
+      else if (key === 'Escape') toTitle();
     } else if (mode === 'report') {
       if (key === 'KeyR') startMission(level.mission.number);
       else if (key === 'Enter' && session.result?.delivered && level.mission.number < MISSIONS.length) startMission(level.mission.number + 1);
@@ -145,9 +159,9 @@ function handlePresses() {
   }
 }
 
-/** One fixed simulation step of the whole game. */
-function stepGame(dt, useAutopilot) {
-  const input = useAutopilot ? autopilot.decide(session, level.heightAt) : controls.read();
+/** One fixed simulation step of the whole game; `script` overrides the pilot (screenshot scenes). */
+function stepGame(dt, useAutopilot, script = null) {
+  const input = script ?? (useAutopilot ? autopilot.decide(session, level.heightAt) : controls.read());
   session.step(dt, input);
   for (const e of session.events.splice(0)) sound.play(e);
   level.effects.update(dt);
@@ -166,9 +180,26 @@ function timed(name, fn) {
   perf[name] = (perf[name] ?? 0) * 0.9 + (performance.now() - t) * 0.1;
 }
 
+/** A soft dark copy of the plane flattened onto the ground or sea under it: height at a glance. */
+function drawPlaneShadow(scene, plane) {
+  const ground = Math.max(level.heightAt(plane.pos[0], plane.pos[2]), 0.25);
+  const onDeck = level.pier.overDeck(plane.pos);
+  const floor = onDeck ? Math.max(ground, level.pier.deck) : ground;
+  const height = plane.pos[1] - floor;
+  if (height > 70 || height < -0.5) return;
+  const m = m4.fromYawPitchRoll([plane.pos[0], floor + 0.12, plane.pos[2]], plane.yaw, 0, plane.roll * 0.5, 1.5);
+  m[4] *= 0.02;
+  m[5] *= 0.02;
+  m[6] *= 0.02;
+  const alpha = 0.45 * (1 - height / 70);
+  renderer.drawMesh(planeMesh, m, scene, { tint: [0, 0, 0], alpha });
+}
+
 function render(hudOptions = {}) {
   const scene = level.mission.sky;
-  const plane = session.plane;
+  const inReplay = replay && (mode === 'replay' || mode === 'shot');
+  if (inReplay) replay.aimCamera(camera);
+  const plane = inReplay ? replay.pose() : session.plane;
   timed('begin+sky', () => {
     renderer.begin(camera, scene);
     renderer.drawSky(scene);
@@ -180,14 +211,24 @@ function render(hudOptions = {}) {
     renderer.drawMesh(level.world.glowMesh, IDENTITY, scene, { emissive: 1 });
   });
   timed('ocean', () => renderer.drawOcean(ocean, level.terrain.depth, scene, clock));
-  timed('clouds', () => renderer.drawMesh(level.world.cloudMesh, IDENTITY, scene, { emissive: 0.5 }));
+  timed('clouds', () => {
+    renderer.drawMesh(level.world.cloudMesh, IDENTITY, scene, { emissive: 0.5 });
+    crane.draw(scene, level.mission, clock);
+  });
   timed('actors', () => {
+    drawPlaneShadow(scene, plane);
     level.gulls.draw(renderer, scene);
     renderer.drawMesh(planeMesh, m4.fromYawPitchRoll(plane.pos, plane.yaw, plane.pitch, plane.roll, 1.5), scene, { emissive: 0.32 });
     level.rings.draw(renderer, scene, clock);
+    route.draw(renderer, scene, session, clock);
   });
   timed('effects', () => level.effects.draw(renderer, scene, plane, session.state === 'flying'));
-  timed('hud', () => hud.draw(session, camera, controls, hudOptions));
+  timed('hud', () => {
+    const agl = plane.pos[1] - Math.max(level.heightAt(plane.pos[0], plane.pos[2]), 0);
+    const prediction = session.state === 'flying' && !hudOptions.hidden ? predictGlide(session, level.heightAt) : null;
+    if (inReplay) hud.drawReplay(session, replay, camera);
+    else hud.draw(session, camera, controls, { ...hudOptions, agl, prediction });
+  });
 }
 
 // ?timescale=0.3 runs the game in slow motion (for automated play on very slow software renderers).
@@ -211,16 +252,39 @@ function frame(now) {
     loadLevel(1 + (Math.floor(clock / 60) % MISSIONS.length));
     session.launch();
   }
-  if (mode === 'play' && session.result) {
+  if (mode === 'play' && session.state === 'crashed') {
     reportTimer += dt;
-    if (reportTimer > 1.0) {
-      mode = 'report';
-      menus.report(level.mission, session, recordResult(level.mission.id, session.result));
+    if (reportTimer > 1.0) startReplay();
+  } else if (mode === 'play' && session.result) {
+    reportTimer += dt;
+    if (reportTimer > 1.0) showReport();
+  }
+  if (mode === 'replay') {
+    replay.update(dt);
+    clock += dt;
+    level.effects.update(dt);
+    if (replay.takeImpact()) {
+      level.effects.burst(session.crash.at, [[1, 1, 1], [0.75, 0.9, 1]], 40);
+      sound.play('crash');
     }
+    if (replay.done) showReport();
   }
   sound.update(dt, session.plane.speed, session.state === 'flying');
   render({ demo: mode === 'title', hidden: mode === 'title' });
   requestAnimationFrame(frame);
+}
+
+/** After a crash: replay the last seconds of the flight before the receipt. */
+function startReplay() {
+  session.result ??= scoreDelivery(session);
+  replay = createCrashReplay(session, level.heightAt);
+  mode = 'replay';
+}
+
+function showReport() {
+  session.result ??= scoreDelivery(session);
+  mode = 'report';
+  menus.report(level.mission, session, recordResult(level.mission.id, session.result));
 }
 
 // Test and screenshot hooks: a read-only snapshot of the flight, and mission start.
@@ -230,6 +294,7 @@ window.__ppp = {
     return {
       mode,
       state: session.state,
+      replay: replay ? +replay.playhead.toFixed(2) : null,
       mission: level.mission.number,
       pos: p.pos.map((v) => +v.toFixed(2)),
       heading: +((p.yaw * 180) / Math.PI).toFixed(1),
@@ -267,11 +332,26 @@ if (shot && SHOT_SCENES[shot]) {
     stepGame(STEP, true);
     steps++;
   }
+  if (scene.script) {
+    while (steps < 60 * 300 && session.state === 'flying') {
+      stepGame(STEP, false, scene.script(session));
+      steps++;
+    }
+  }
   for (let i = 0; i < (scene.extraSteps ?? 0); i++) stepGame(STEP, true);
   if (scene.keepMessages === false) session.messages.length = 0;
   camera.snap(session.plane, level.heightAt);
   for (let i = 0; i < 30; i++) camera.update(session.plane, STEP, level.heightAt);
+  if (scene.replayAt != null) {
+    replay = createCrashReplay(session, level.heightAt);
+    while (replay.playhead < replay.window * scene.replayAt) replay.update(STEP);
+  }
   render({ demo: !!scene.demoHud });
+  if (scene.report) {
+    document.body.classList.remove('shot');
+    showReport();
+    mode = 'shot';
+  }
   window.__shotReady = { steps, state: session.state };
 } else {
   const start = Number(params.get('mission'));

@@ -21,8 +21,28 @@ folded-paper style, with synthesised sound and music, and it runs offline from p
 | 3 | Thermal Ridge Express | sunset | circle rising thermals to clear Spine Ridge, gull flocks, a par time |
 
 Each delivery scores the rings (with a bullseye bonus), the landing's smoothness, time under par
-and how crisp the paper still is, for one to three stars. Your best result per mission is kept on
-your computer.
+and how crisp the paper still is, and earns up to three stamps: delivered, all rings, and under par
+with a soft landing. Your best result per mission is kept on your computer.
+
+## What you see
+
+- **Instrument HUD.** A mission checklist ticked off as you fly; an airspeed panel with a state
+  word (GLIDING, SLOW, STALL, FAST, BOOST), a speed band with the stall and landing zones, bank,
+  turn rate and load; an altitude panel with height above ground, glide ratio, still-air glide
+  range and how much height you have to spare for the pier; a wind panel with an arrow relative to
+  your nose; six lit dials, a heading tape and framed target labels.
+- **Hands off.** A dashed line shows where the plane will be in six seconds if you let go, flown
+  through the same wind and thermals, and turns red with "SPLASH IN 3.2 s" when that glide ends in
+  the sea. A line of glowing dots runs from the next ring to the pier.
+- **Advice strip.** It says what the air is doing and what to do about it, for example how many
+  degrees to aim into a crosswind.
+- **Crash replay.** A crash replays its last six seconds in slow motion from a swinging camera,
+  with the flight path drawn as a ribbon, a black box that turns red past a limit, a timeline, and
+  the chain of events that led to it ("stalled at 7.3 m/s, then skimmed the waves, then hit the sea").
+- **Delivery receipt.** Every flight ends with a receipt: the verdict and postmark, the three
+  stamps, a flight profile chart (altitude and airspeed over time, with rings, stalls, the par time
+  and the touchdown marked), the touchdown graded GREASED to HARD with its six numbers, a flying
+  discipline grade from A to E, and the flight log.
 
 ## How to fly
 
@@ -34,6 +54,7 @@ your computer.
 | Air brake | Space | |
 | Launch from the tower | Space | click |
 | Pause, restart, mute | P, R, M (I inverts pitch) | menu buttons |
+| Skip the crash replay | Space or Enter | click |
 
 A paper plane never stops sinking: dive to gain speed, climb to trade it for height, and stall if
 you get too slow. Rings puff you upwards and refill your **breeze** (boost) gauge; thermals lift you
@@ -43,9 +64,9 @@ rate, line-up and glide path, and turns green when you are cleared to land. Touc
 17.5 m/s, sinking at most 4.6 m/s, within 32 degrees of the pier's line; otherwise the report tells
 you exactly which limit you broke.
 
-![Threading a ring in the crosswind](screenshots/2-crosswind-ring.jpg)
-![Cleared to land on the pier](screenshots/3-pier-approach.jpg)
-![Over Spine Ridge at sunset](screenshots/4-thermal-ridge-sunset.jpg)
+![Crabbing into the crosswind on final, cleared to land](screenshots/2-crosswind-final-approach.jpg)
+![The crash replay over Spine Ridge at sunset](screenshots/3-crash-replay.jpg)
+![The delivery receipt after Thermal Ridge Express](screenshots/4-delivery-receipt.jpg)
 
 ## Run it
 
@@ -64,7 +85,11 @@ jumps straight to a mission.
 - `terrain.js`, `world.js`, `meshBuilder.js`: island height fields, props, pier and clouds
 - `paperPlane.js`: the paper dart mesh and its glide model; `chaseCamera.js`: the chase view
 - `envelopeRings.js`, `gulls.js`, `landing.js`, `flightSession.js`: rings, hazards, landing judgement, one flight
-- `hud.js`: the lit instrument panel, heading tape, target marker and approach panel
+- `hud.js`: the instrument panels, dials, heading tape, target labels, approach panel and the replay overlay
+- `glidePredictor.js`: the hands-off glide; `routeBeacons.js`: the dotted route to the pier
+- `flightRecorder.js`: poses, the altitude and speed profile, totals and the flight log
+- `crashReplay.js`: the slow-motion replay and its camera; `debrief.js`: the delivery receipt and its grades
+- `paperCrane.js`: something that circles high above the islands
 - `missions.js`, `scoring.js`, `menus.js`, `soundboard.js`, `controls.js`, `autopilot.js`, `main.js`
 
 `main.ts` hands the game in for make.fun: it copies `game/` and `screenshots/` to the output folder

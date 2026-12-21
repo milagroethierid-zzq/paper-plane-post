@@ -1,9 +1,13 @@
-// The heads-up display, drawn on a 2D canvas over the 3D view: a lit instrument panel
-// (airspeed, altimeter, vertical speed, compass, breeze and paper gauges), the heading
-// tape, the target marker, the landing approach panel, warnings and the controls card.
+// The heads-up display, drawn on a 2D canvas over the 3D view: a mission checklist, airspeed,
+// altitude (with the glide budget to the pier) and wind panels, a lit instrument panel, the
+// heading tape, framed target labels, the "hands off" glide line, the landing approach panel,
+// an advice strip, warnings and the controls card.
 
 import { DEG, clamp, headingDegrees, yawTowards } from './math3d.js';
 import { LANDING_LIMITS } from './landing.js';
+import { FLIGHT } from './paperPlane.js';
+import { causeChain } from './debrief.js';
+import { replayTitle } from './crashReplay.js';
 
 const FONT = '"Segoe UI", "Trebuchet MS", system-ui, sans-serif';
 const AMBER = '#ffcf6e';
@@ -31,13 +35,254 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function panel(ctx, x, y, w, h) {
+const CYAN = '#86e1ee';
+const LABEL = 'rgba(255,244,220,0.62)';
+
+function panel(ctx, x, y, w, h, border = 'rgba(255, 230, 180, 0.35)') {
   roundRect(ctx, x, y, w, h, 12);
   ctx.fillStyle = 'rgba(16, 20, 34, 0.62)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 230, 180, 0.35)';
+  ctx.strokeStyle = border;
   ctx.lineWidth = 1.5;
   ctx.stroke();
+}
+
+/** Every panel opens the same way: a small amber title, an optional right note, a thin rule. */
+function header(ctx, x, y, w, s, title, note, noteColor = LABEL) {
+  text(ctx, title, x + 12 * s, y + 14 * s, 11 * s, AMBER, 'left', 800);
+  if (note) text(ctx, note, x + w - 12 * s, y + 14 * s, 11 * s, noteColor, 'right', 800);
+  ctx.fillStyle = 'rgba(255, 207, 110, 0.35)';
+  ctx.fillRect(x + 12 * s, y + 24 * s, w - 24 * s, 1);
+}
+
+/** A small grey label over a bigger white value. */
+function cell(ctx, x, y, s, label, value, color = CREAM, size = 15) {
+  text(ctx, label, x, y, 9.5 * s, LABEL, 'left', 800);
+  text(ctx, value, x, y + 15 * s, size * s, color, 'left', 800);
+}
+
+/** A big number with its unit and a coloured state word beside it. */
+function bigReadout(ctx, x, y, s, value, unit, state, stateColor) {
+  ctx.font = `800 ${34 * s}px ${FONT}`;
+  const w = ctx.measureText(value).width;
+  text(ctx, value, x, y, 34 * s, CREAM, 'left', 800);
+  text(ctx, unit, x + w + 5 * s, y + 7 * s, 12 * s, LABEL, 'left', 700);
+  if (state) {
+    ctx.font = `800 ${12 * s}px ${FONT}`;
+    const tw = ctx.measureText(state).width + 14 * s;
+    const bx = x + w + 5 * s;
+    roundRect(ctx, bx, y - 19 * s, tw, 17 * s, 4 * s);
+    ctx.fillStyle = stateColor;
+    ctx.fill();
+    text(ctx, state, bx + tw / 2, y - 10.5 * s, 11 * s, '#151a28', 'center', 800);
+  }
+}
+
+/** Mission checklist: what this delivery asks, ticked off as you fly it. */
+function missionPanel(ctx, x, y, s, session) {
+  const { mission, rings, plane } = session;
+  const w = 300 * s;
+  const delivered = session.state === 'rollout' || session.state === 'delivered';
+  const items = [
+    [`Thread the envelope rings`, `${rings.passedCount} / ${rings.rings.length}`, rings.passedCount === rings.rings.length],
+    ['Land on the pier, gently', delivered ? 'DONE' : rings.next ? 'LATER' : 'NOW', delivered],
+    [`Beat par ${mission.parTime} s`, session.time > mission.parTime ? 'OVER' : `${Math.ceil(mission.parTime - session.time)} s left`, delivered && session.time <= mission.parTime],
+    ['Keep the paper crisp', `${Math.round(plane.paper * 100)}%`, plane.paper >= 0.5],
+  ];
+  const h = (34 + items.length * 19 + 6) * s;
+  panel(ctx, x, y, w, h);
+  header(ctx, x, y, w, s, `MISSION ${mission.number} \u00b7 ${mission.name.toUpperCase()}`, mission.timeOfDay);
+  items.forEach(([label, value, done], i) => {
+    const ly = y + 42 * s + i * 19 * s;
+    const bx = x + 12 * s;
+    ctx.strokeStyle = done ? GREEN : 'rgba(255,244,220,0.55)';
+    ctx.lineWidth = 1.5 * s;
+    ctx.strokeRect(bx, ly - 6 * s, 12 * s, 12 * s);
+    if (done) {
+      ctx.beginPath();
+      ctx.moveTo(bx + 2.5 * s, ly);
+      ctx.lineTo(bx + 5.5 * s, ly + 3.5 * s);
+      ctx.lineTo(bx + 10 * s, ly - 4 * s);
+      ctx.stroke();
+    }
+    text(ctx, label, bx + 20 * s, ly, 13 * s, done ? GREEN : CREAM, 'left', 700);
+    const late = value === 'OVER' || (label.startsWith('Keep') && plane.paper < 0.5);
+    text(ctx, value, x + w - 12 * s, ly, 12 * s, done ? GREEN : late ? RED : AMBER, 'right', 800);
+  });
+  return h;
+}
+
+/** What the speed means right now, as a word and a colour. */
+function speedState(plane) {
+  if (plane.stalled) return ['STALL', RED];
+  if (plane.boosting) return ['BOOST', '#8fd3ff'];
+  if (plane.braking) return ['BRAKE', AMBER];
+  if (plane.speed < FLIGHT.stallSpeed + 2) return ['SLOW', AMBER];
+  if (plane.speed > 27) return ['FAST', AMBER];
+  if (plane.speed <= LANDING_LIMITS.speed) return ['LANDING SPEED', GREEN];
+  return ['GLIDING', GREEN];
+}
+
+/** Airspeed panel: big number, state word, a band with the stall and landing zones, and the turn. */
+function airspeedPanel(ctx, x, y, s, plane) {
+  const w = 300 * s;
+  const h = 128 * s;
+  const [state, color] = speedState(plane);
+  panel(ctx, x, y, w, h, color === RED ? 'rgba(255,107,90,0.8)' : undefined);
+  header(ctx, x, y, w, s, 'AIRSPEED', `TRIM ${FLIGHT.trimSpeed}  \u00b7  STALL ${FLIGHT.stallSpeed}`);
+  bigReadout(ctx, x + 12 * s, y + 52 * s, s, plane.speed.toFixed(1), 'm/s', state, color);
+  // Speed band: stall, slow, landing, gliding and fast zones with a needle.
+  const bx = x + 12 * s;
+  const bw = w - 24 * s;
+  const by = y + 74 * s;
+  const max = 36;
+  const zones = [[0, FLIGHT.stallSpeed, RED], [FLIGHT.stallSpeed, FLIGHT.stallSpeed + 2, AMBER], [FLIGHT.stallSpeed + 2, LANDING_LIMITS.speed, GREEN], [LANDING_LIMITS.speed, 27, CYAN], [27, max, AMBER]];
+  for (const [a, b, c] of zones) {
+    ctx.fillStyle = c;
+    ctx.globalAlpha = 0.55;
+    ctx.fillRect(bx + (a / max) * bw, by, ((b - a) / max) * bw, 6 * s);
+  }
+  ctx.globalAlpha = 1;
+  const nx = bx + clamp(plane.speed / max, 0, 1) * bw;
+  ctx.fillStyle = CREAM;
+  ctx.beginPath();
+  ctx.moveTo(nx, by - 2 * s);
+  ctx.lineTo(nx - 5 * s, by - 9 * s);
+  ctx.lineTo(nx + 5 * s, by - 9 * s);
+  ctx.fill();
+  ctx.fillRect(nx - 1, by - 2 * s, 2, 10 * s);
+  const bank = Math.round(Math.abs(plane.roll) / DEG);
+  const load = 1 / Math.max(Math.cos(plane.roll), 0.2);
+  const turn = (9.8 * Math.tan(plane.roll)) / Math.max(plane.speed, 7) * 0.85 / DEG;
+  cell(ctx, x + 12 * s, y + 96 * s, s, 'BANK', `${bank}\u00b0 ${plane.roll > 0.03 ? 'R' : plane.roll < -0.03 ? 'L' : ''}`, bank > 50 ? AMBER : CREAM);
+  cell(ctx, x + 84 * s, y + 96 * s, s, 'TURN', `${Math.abs(turn).toFixed(0)}\u00b0/s`);
+  cell(ctx, x + 156 * s, y + 96 * s, s, 'LOAD', `${load.toFixed(1)} G`, load > 1.8 ? AMBER : CREAM);
+  cell(ctx, x + 228 * s, y + 96 * s, s, 'PITCH', `${(plane.pitch / DEG).toFixed(0)}\u00b0`);
+  return h;
+}
+
+/** Altitude panel: height, climb, ground clearance and the glide budget to the pier. */
+function altitudePanel(ctx, x, y, s, session, agl) {
+  const { plane, pier } = session;
+  const w = 250 * s;
+  const h = 140 * s;
+  const climbing = plane.vy > 0.3;
+  const state = agl < 6 ? ['LOW', RED] : climbing ? ['CLIMB', GREEN] : plane.vy < -LANDING_LIMITS.descent ? ['STEEP', AMBER] : ['SINK', CYAN];
+  panel(ctx, x, y, w, h);
+  header(ctx, x, y, w, s, 'ALTITUDE', `${plane.vy >= 0 ? '+' : ''}${plane.vy.toFixed(1)} m/s`, climbing ? GREEN : LABEL);
+  bigReadout(ctx, x + 12 * s, y + 52 * s, s, `${Math.max(0, Math.round(plane.pos[1]))}`, 'm', state[0], state[1]);
+  // Still-air glide budget: how far this height carries the plane at trim, against the pier.
+  const sink = FLIGHT.baseSink * (1 + (1 - plane.paper) * 0.9);
+  const ratio = FLIGHT.trimSpeed / sink;
+  const range = Math.max(0, plane.pos[1] - pier.deck) * ratio;
+  const toPier = Math.hypot(pier.touchdown[0] - plane.pos[0], pier.touchdown[2] - plane.pos[2]);
+  const spare = range - toPier;
+  cell(ctx, x + 12 * s, y + 76 * s, s, 'ABOVE GROUND', `${Math.max(0, Math.round(agl))} m`, agl < 6 ? RED : CREAM);
+  cell(ctx, x + 132 * s, y + 76 * s, s, 'GLIDE RATIO', `${ratio.toFixed(0)} : 1`);
+  cell(ctx, x + 12 * s, y + 110 * s, s, 'GLIDE RANGE', range > 1000 ? `${(range / 1000).toFixed(1)} km` : `${Math.round(range)} m`);
+  cell(ctx, x + 132 * s, y + 110 * s, s, 'TO PIER', `${spare >= 0 ? '+' : '\u2212'}${Math.round(Math.abs(spare))} m`, spare >= 0 ? GREEN : spare > -200 ? AMBER : RED);
+  return h;
+}
+
+/** Wind panel: an arrow showing where the breeze blows relative to the nose, and what it does. */
+function windPanel(ctx, x, y, s, session) {
+  const { plane } = session;
+  const w = 250 * s;
+  const h = 86 * s;
+  const [wx, , wz] = session.wind;
+  const speed = Math.hypot(wx, wz);
+  panel(ctx, x, y, w, h);
+  const gust = session.mission.wind.gust;
+  header(ctx, x, y, w, s, 'WIND', gust > 0 ? `GUSTS \u00b1${gust.toFixed(1)}` : 'STEADY');
+  // Wind direction in the plane's frame: forward is up on the dial.
+  const fx = Math.sin(plane.yaw);
+  const fz = -Math.cos(plane.yaw);
+  const along = wx * fx + wz * fz;
+  const across = wx * -fz + wz * fx;
+  const cx = x + 40 * s;
+  const cy = y + 56 * s;
+  const r = 22 * s;
+  ctx.strokeStyle = 'rgba(255,244,220,0.45)';
+  ctx.lineWidth = 1.5 * s;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.fillStyle = CREAM;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - r - 3 * s);
+  ctx.lineTo(cx - 4 * s, cy - r + 4 * s);
+  ctx.lineTo(cx + 4 * s, cy - r + 4 * s);
+  ctx.fill();
+  if (speed > 0.2) {
+    const ang = Math.atan2(across, along); // 0 = blowing along the nose (tailwind)
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(ang);
+    ctx.strokeStyle = CYAN;
+    ctx.fillStyle = CYAN;
+    ctx.lineWidth = 3 * s;
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.75);
+    ctx.lineTo(0, -r * 0.45);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.8);
+    ctx.lineTo(-6 * s, -r * 0.35);
+    ctx.lineTo(6 * s, -r * 0.35);
+    ctx.fill();
+    ctx.restore();
+  }
+  const kind = speed < 0.8 ? 'CALM' : Math.abs(along) > Math.abs(across) ? (along > 0 ? 'TAILWIND' : 'HEADWIND') : `CROSSWIND ${across > 0 ? 'FROM L' : 'FROM R'}`;
+  text(ctx, `${speed.toFixed(1)} m/s`, x + 76 * s, y + 46 * s, 18 * s, CREAM, 'left', 800);
+  text(ctx, kind, x + 76 * s, y + 68 * s, 12 * s, kind === 'TAILWIND' || kind === 'CALM' ? GREEN : AMBER, 'left', 800);
+  if (session.lift > 0.3) text(ctx, `LIFT +${session.lift.toFixed(1)}`, x + w - 12 * s, y + 68 * s, 12 * s, GREEN, 'right', 800);
+  return { h, across, along, speed };
+}
+
+/** The "hands off" glide: a dashed amber line to where the plane will be if you let go. */
+function handsOffLine(ctx, s, camera, W, H, prediction) {
+  if (!prediction || prediction.points.length < 2) return;
+  const pts = prediction.points.map((p) => camera.project(p, W, H));
+  if (pts.some((p) => !p || p.behind)) return;
+  const bad = prediction.impact && prediction.impact.kind !== 'pier';
+  const color = bad ? RED : prediction.impact ? GREEN : AMBER;
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2.5 * s;
+  ctx.setLineDash([9 * s, 7 * s]);
+  ctx.shadowColor = 'rgba(0,0,0,0.45)';
+  ctx.shadowBlur = 3;
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.stroke();
+  ctx.setLineDash([]);
+  const end = pts[pts.length - 1];
+  ctx.beginPath();
+  ctx.arc(end.x, end.y, 5 * s, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  const label = !prediction.impact
+    ? `HANDS OFF \u00b7 ${prediction.seconds} s`
+    : prediction.impact.kind === 'pier'
+      ? `TOUCHDOWN IN ${prediction.impact.t.toFixed(1)} s`
+      : `${prediction.impact.kind === 'sea' ? 'SPLASH' : 'HILLSIDE'} IN ${prediction.impact.t.toFixed(1)} s`;
+  ctx.shadowBlur = 0;
+  tag(ctx, label, end.x + 10 * s, end.y, s, color, 'left');
+  ctx.restore();
+}
+
+/** A framed floating label. */
+function tag(ctx, label, x, y, s, color, align = 'center') {
+  ctx.font = `800 ${12 * s}px ${FONT}`;
+  const w = ctx.measureText(label).width + 14 * s;
+  const left = align === 'center' ? x - w / 2 : x;
+  roundRect(ctx, left, y - 10 * s, w, 20 * s, 4 * s);
+  ctx.fillStyle = 'rgba(16,20,34,0.72)';
+  ctx.fill();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.2 * s;
+  ctx.stroke();
+  text(ctx, label, left + w / 2, y, 12 * s, color === AMBER ? CREAM : color, 'center', 800);
 }
 
 /** A round, backlit dial: value mapped over a 270 degree sweep, with an optional green arc. */
@@ -234,7 +479,7 @@ function targetMarker(ctx, s, camera, W, H, point, label) {
     ctx.lineTo(p.x - r, p.y);
     ctx.closePath();
     ctx.stroke();
-    text(ctx, label, p.x, p.y - r - 12 * s, 14 * s, CREAM, 'center', 700);
+    tag(ctx, label, p.x, p.y - r - 16 * s, s, AMBER);
   } else {
     let dx = p.ndc[0];
     let dy = -p.ndc[1];
@@ -255,17 +500,17 @@ function targetMarker(ctx, s, camera, W, H, point, label) {
     ctx.closePath();
     ctx.fill();
     ctx.rotate(-ang);
-    text(ctx, label, 0, 24 * s, 13 * s, CREAM, 'center', 700);
+    tag(ctx, label, 0, 28 * s, s, AMBER);
   }
   ctx.restore();
 }
 
 function approachPanel(ctx, x, y, s, a, plane) {
-  const w = 230 * s;
+  const w = 300 * s;
   const h = 176 * s;
-  panel(ctx, x, y, w, h);
   const allOk = a.speedOk && a.descentOk && a.alignedOk;
-  text(ctx, 'LANDING APPROACH', x + 14 * s, y + 18 * s, 13 * s, CREAM, 'left', 800);
+  panel(ctx, x, y, w, h, allOk ? 'rgba(127,224,138,0.8)' : undefined);
+  header(ctx, x, y, w, s, 'LANDING APPROACH', `${Math.round(a.distance)} m TO GO`);
   const row = (i, label, value, ok, frac) => {
     const ry = y + 44 * s + i * 30 * s;
     text(ctx, label, x + 14 * s, ry, 12 * s, 'rgba(255,244,220,0.8)', 'left', 700);
@@ -312,19 +557,24 @@ function controlsCard(ctx, x, y, s, inverted) {
 export function createHud(canvas) {
   const ctx = canvas.getContext('2d');
 
+  /** Sizes the canvas to the page, clears it and returns its size and the HUD scale. */
+  function prepare() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const W = canvas.clientWidth;
+    const H = canvas.clientHeight;
+    if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+      canvas.width = Math.round(W * dpr);
+      canvas.height = Math.round(H * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    return { W, H, s: clamp(Math.min(H / 720, W / 1180), 0.7, 1.6) };
+  }
+
   return {
     draw(session, camera, controls, options = {}) {
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const W = canvas.clientWidth;
-      const H = canvas.clientHeight;
-      if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
-        canvas.width = Math.round(W * dpr);
-        canvas.height = Math.round(H * dpr);
-      }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, W, H);
+      const { W, H, s } = prepare();
       if (options.hidden) return;
-      const s = clamp(Math.min(H / 720, W / 1180), 0.7, 1.6);
       const { plane, mission, rings } = session;
 
       // Target: next ring, then the pier's touchdown mark.
@@ -340,21 +590,28 @@ export function createHud(canvas) {
 
       headingTape(ctx, W / 2, 14 * s, 420 * s, s, heading, bug);
 
-      // Mission card, top left.
-      panel(ctx, 16 * s, 14 * s, 300 * s, 78 * s);
-      text(ctx, `MISSION ${mission.number}  \u00b7  ${mission.name.toUpperCase()}`, 30 * s, 33 * s, 14 * s, AMBER, 'left', 800);
-      const objective = next ? `Envelope rings ${rings.passedCount} / ${rings.rings.length}` : session.state === 'rollout' || session.state === 'delivered' ? 'Delivered to the mailbox!' : 'Land on the pier';
-      text(ctx, objective, 30 * s, 56 * s, 16 * s, CREAM, 'left', 700);
-      text(ctx, mission.goal, 30 * s, 77 * s, 12 * s, 'rgba(255,244,220,0.7)', 'left', 600);
+      // Left column: mission checklist, airspeed, and the landing approach on final.
+      const lx = 16 * s;
+      let ly = 14 * s;
+      ly += missionPanel(ctx, lx, ly, s, session) + 10 * s;
+      ly += airspeedPanel(ctx, lx, ly, s, plane) + 10 * s;
+      if (session.approach?.active && !next && session.state === 'flying') approachPanel(ctx, lx, ly, s, session.approach, plane);
 
-      // Score and clock, top right.
-      panel(ctx, W - 206 * s, 14 * s, 190 * s, 78 * s);
-      text(ctx, 'SCORE', W - 192 * s, 33 * s, 12 * s, 'rgba(255,244,220,0.75)', 'left', 700);
-      text(ctx, String(session.ringPoints), W - 30 * s, 33 * s, 18 * s, AMBER, 'right', 800);
-      text(ctx, 'TIME', W - 192 * s, 60 * s, 12 * s, 'rgba(255,244,220,0.75)', 'left', 700);
+      // Right column: score and clock, altitude with the glide budget, wind.
+      const rw = 250 * s;
+      const rx = W - rw - 16 * s;
+      let ry = 14 * s;
+      panel(ctx, rx, ry, rw, 78 * s);
       const late = session.time > mission.parTime;
-      text(ctx, `${session.time.toFixed(1)} s`, W - 30 * s, 60 * s, 18 * s, late ? RED : CREAM, 'right', 800);
-      text(ctx, `par ${mission.parTime} s`, W - 30 * s, 80 * s, 11 * s, 'rgba(255,244,220,0.6)', 'right', 600);
+      header(ctx, rx, ry, rw, s, 'DELIVERY', `PAR ${mission.parTime} s`, late ? RED : LABEL);
+      cell(ctx, rx + 12 * s, ry + 38 * s, s, 'SCORE', String(session.ringPoints), AMBER, 20);
+      cell(ctx, rx + 96 * s, ry + 38 * s, s, 'TIME', `${session.time.toFixed(1)} s`, late ? RED : CREAM, 20);
+      cell(ctx, rx + 180 * s, ry + 38 * s, s, 'RINGS', `${rings.passedCount}/${rings.rings.length}`, CREAM, 20);
+      ry += 88 * s;
+      ry += altitudePanel(ctx, rx, ry, s, session, options.agl ?? plane.pos[1]) + 10 * s;
+      const wind = windPanel(ctx, rx, ry, s, session);
+
+      handsOffLine(ctx, s, camera, W, H, session.state === 'flying' ? options.prediction : null);
 
       // Instrument panel, bottom centre.
       const pw = 640 * s;
@@ -377,8 +634,26 @@ export function createHud(canvas) {
       barGauge(ctx, px + 556 * s, py + 26 * s, 30 * s, ph - 58 * s, s, 'BREEZE', plane.boost, '#8fd3ff', 0.15);
       barGauge(ctx, px + 598 * s, py + 26 * s, 30 * s, ph - 58 * s, s, 'PAPER', plane.paper, '#f6efe0', 0.35);
 
-      // Landing approach panel.
-      if (session.approach?.active && !next && session.state === 'flying') approachPanel(ctx, W - 250 * s, H * 0.3, s, session.approach, plane);
+      // Advice strip over the panel: what the air is doing to you, and the correction for it.
+      let advice = null;
+      if (session.state === 'flying') {
+        const cross = Math.abs(wind.across);
+        if (plane.stalled) advice = 'Too slow to fly: lower the nose to gain speed';
+        else if (cross > 1.5) advice = `Crosswind ${cross.toFixed(1)} m/s from the ${wind.across > 0 ? 'left' : 'right'}: aim ${Math.round(Math.asin(clamp(cross / Math.max(plane.speed, 1), 0, 1)) / DEG)}\u00b0 ${wind.across > 0 ? 'left' : 'right'} of the target`;
+        else if (session.inThermal) advice = 'Rising air: circle inside the thermal to climb';
+        else if (options.prediction?.impact && options.prediction.impact.kind !== 'pier') advice = 'Hands off, this glide ends short: climb, boost or find a thermal';
+      }
+      if (advice) {
+        ctx.font = `700 ${13 * s}px ${FONT}`;
+        const aw = ctx.measureText(advice).width + 28 * s;
+        roundRect(ctx, W / 2 - aw / 2, py - 32 * s, aw, 24 * s, 6 * s);
+        ctx.fillStyle = 'rgba(16,20,34,0.7)';
+        ctx.fill();
+        ctx.fillStyle = CYAN;
+        ctx.fillRect(W / 2 - aw / 2, py - 32 * s, 4 * s, 24 * s);
+        text(ctx, advice, W / 2, py - 20 * s, 13 * s, CYAN, 'center', 700);
+      }
+      const warnBase = py - (advice ? 52 : 24) * s;
 
       // Warnings.
       const warn = [];
@@ -392,7 +667,7 @@ export function createHud(canvas) {
       warn.forEach(([w, c], i) => {
         const blink = c === RED ? 0.55 + 0.45 * Math.sin(session.clock * 10) : 1;
         ctx.globalAlpha = blink;
-        text(ctx, w, W / 2, py - 24 * s - i * 26 * s, 20 * s, c, 'center', 800);
+        text(ctx, w, W / 2, warnBase - i * 26 * s, 20 * s, c, 'center', 800);
         ctx.globalAlpha = 1;
       });
 
@@ -431,6 +706,124 @@ export function createHud(canvas) {
         ctx.arc(controls.stick.ox + dx, controls.stick.oy + dy, 9, 0, Math.PI * 2);
         ctx.fill();
       }
+    },
+
+    /** The crash replay overlay: verdict, cause chain, black box, path ribbon and timeline. */
+    drawReplay(session, replay, camera) {
+      const { W, H, s } = prepare();
+      const p = replay.pose();
+      const final = replay.playhead >= replay.window;
+
+      // The flown path as a cyan ribbon, wide near the camera and fading with age.
+      const trail = replay.trail();
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 1; i < trail.length; i++) {
+        const a = camera.project(trail[i - 1].pos, W, H);
+        const b = camera.project(trail[i].pos, W, H);
+        if (!a || !b || a.behind || b.behind) continue;
+        const dist = Math.hypot(trail[i].pos[0] - camera.position[0], trail[i].pos[1] - camera.position[1], trail[i].pos[2] - camera.position[2]);
+        ctx.globalAlpha = clamp(1 - trail[i].age / 6, 0.15, 0.9);
+        ctx.strokeStyle = CYAN;
+        ctx.lineWidth = clamp(200 / dist, 2, 10) * s;
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Replay tag, top left.
+      panel(ctx, 16 * s, 14 * s, 270 * s, 50 * s);
+      ctx.fillStyle = RED;
+      ctx.globalAlpha = 0.5 + 0.5 * Math.sin(session.clock * 6 + replay.playhead * 8);
+      ctx.beginPath();
+      ctx.arc(34 * s, 39 * s, 6 * s, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+      text(ctx, 'REPLAY', 48 * s, 32 * s, 15 * s, CREAM, 'left', 800);
+      text(ctx, `LAST ${replay.window.toFixed(0)} s · ${replay.slow}× SPEED`, 48 * s, 50 * s, 11 * s, LABEL, 'left', 800);
+      text(ctx, `MISSION ${session.mission.number}`, 272 * s, 32 * s, 11 * s, AMBER, 'right', 800);
+
+      // Verdict, top centre: what happened in white, what it cost in red.
+      const [what, cost] = replayTitle(session);
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.65)';
+      ctx.shadowBlur = 10;
+      text(ctx, what, W / 2, 46 * s, 36 * s, CREAM, 'center', 900);
+      text(ctx, `— ${cost} —`, W / 2, 88 * s, 26 * s, RED, 'center', 900);
+      ctx.restore();
+
+      // The chain of events, as numbered chips.
+      const chain = causeChain(session);
+      const chipY = H - 124 * s;
+      text(ctx, 'WHAT HAPPENED', W / 2, chipY - 26 * s, 12 * s, AMBER, 'center', 800);
+      ctx.font = `800 ${13 * s}px ${FONT}`;
+      const chips = chain.map((e, i) => `${i + 1}  ${e.text.toUpperCase()}  ${e.t.toFixed(1)}s`);
+      const widths = chips.map((c) => ctx.measureText(c).width + 22 * s);
+      const arrow = 22 * s;
+      let cx = W / 2 - (widths.reduce((a, b) => a + b, 0) + arrow * (chips.length - 1)) / 2;
+      chips.forEach((c, i) => {
+        const bad = chain[i].kind === 'crash';
+        roundRect(ctx, cx, chipY - 13 * s, widths[i], 26 * s, 13 * s);
+        ctx.fillStyle = bad ? 'rgba(200,60,48,0.92)' : 'rgba(16,20,34,0.78)';
+        ctx.fill();
+        ctx.strokeStyle = bad ? RED : 'rgba(255,207,110,0.6)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+        text(ctx, c, cx + widths[i] / 2, chipY, 13 * s, CREAM, 'center', 800);
+        cx += widths[i];
+        if (i < chips.length - 1) text(ctx, '→', cx + arrow / 2, chipY, 16 * s, AMBER, 'center', 800);
+        cx += arrow;
+      });
+
+      // Black box, top right: the recorded numbers at the playhead, red past a limit.
+      const bw = 230 * s;
+      const bx = W - bw - 16 * s;
+      const sink = Math.max(0, -p.vy);
+      const nearPier = session.crash?.kind === 'pier';
+      const rows = [
+        ['AIRSPEED', `${p.speed.toFixed(1)} m/s`, (nearPier && p.speed > LANDING_LIMITS.speed) || p.speed < FLIGHT.stallSpeed],
+        ['SINK RATE', `${sink.toFixed(1)} m/s`, sink > LANDING_LIMITS.descent],
+        ['BANK', `${Math.round(Math.abs(p.roll) / DEG)}°`, Math.abs(p.roll) > 50 * DEG],
+        ['PITCH', `${Math.round(p.pitch / DEG)}°`, p.pitch < -30 * DEG],
+        ['HEIGHT', `${Math.max(0, p.pos[1]).toFixed(1)} m`, p.pos[1] < 3],
+        ['PAPER', `${Math.round(p.paper * 100)}%`, p.paper < 0.35],
+      ];
+      const bh = (40 + rows.length * 26) * s;
+      panel(ctx, bx, 14 * s, bw, bh, 'rgba(255,107,90,0.7)');
+      header(ctx, bx, 14 * s, bw, s, 'BLACK BOX', `T ${(p.t).toFixed(1)} s`);
+      rows.forEach(([label, value, bad], i) => {
+        const y = 14 * s + 50 * s + i * 26 * s;
+        text(ctx, label, bx + 12 * s, y, 11 * s, LABEL, 'left', 800);
+        text(ctx, value, bx + bw - 12 * s, y, 17 * s, bad ? RED : CREAM, 'right', 800);
+      });
+
+      // Timeline, bottom: the replayed window with the logged events and the playhead.
+      const tw = Math.min(760 * s, W - 80 * s);
+      const tx = W / 2 - tw / 2;
+      const ty = H - 64 * s;
+      panel(ctx, tx - 16 * s, ty - 26 * s, tw + 32 * s, 66 * s);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(tx, ty, tw, 6 * s);
+      const f = replay.playhead / replay.window;
+      ctx.fillStyle = CYAN;
+      ctx.fillRect(tx, ty, tw * f, 6 * s);
+      const tStart = p.t - replay.playhead;
+      for (const e of session.recorder.log) {
+        if (e.t < tStart) continue;
+        const ex = tx + ((e.t - tStart) / replay.window) * tw;
+        ctx.fillStyle = e.kind === 'crash' ? RED : e.kind === 'ring' ? AMBER : e.kind === 'gull' ? RED : CREAM;
+        ctx.fillRect(ex - 2 * s, ty - 6 * s, 4 * s, 18 * s);
+      }
+      ctx.fillStyle = CREAM;
+      ctx.beginPath();
+      ctx.arc(tx + tw * f, ty + 3 * s, 7 * s, 0, Math.PI * 2);
+      ctx.fill();
+      text(ctx, `−${replay.window.toFixed(0)} s`, tx, ty - 13 * s, 11 * s, LABEL, 'left', 800);
+      text(ctx, 'IMPACT', tx + tw, ty - 13 * s, 11 * s, RED, 'right', 800);
+      text(ctx, `−${(replay.window - replay.playhead).toFixed(1)} s`, tx + tw * f, ty - 13 * s, 12 * s, CYAN, 'center', 800);
+      text(ctx, final ? 'SPACE  delivery receipt     R  fly again' : 'SPACE  skip     R  fly again', W / 2, ty + 24 * s, 12 * s, CREAM, 'center', 700);
     },
   };
 }

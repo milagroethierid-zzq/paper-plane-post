@@ -163,9 +163,18 @@ try {
     }
     await browser.keyUp('KeyS');
     check(s.state === 'crashed' && !!s.crash, `diving into the sea crashes with a reason: "${s.crash}"`);
-    await sleep(14000);
+    await browser.waitFor("window.__ppp.snapshot().mode === 'replay'", 60000).catch(() => null);
     s = await snap(browser);
-    check(s.mode === 'report' && s.result && s.result.stars === 0, 'a crash shows the report with no stars');
+    check(s.mode === 'replay', 'a crash plays the slow-motion replay of the last seconds');
+    await sleep(2000);
+    const playhead = (await snap(browser)).replay;
+    check(playhead > s.replay, `the replay runs (playhead ${s.replay} -> ${playhead} s)`);
+    await browser.press('Space');
+    await browser.waitFor("window.__ppp.snapshot().mode === 'report'", 20000).catch(() => null);
+    s = await snap(browser);
+    check(s.mode === 'report' && s.result && s.result.stars === 0, 'Space skips the replay to the receipt, with no stamps');
+    const receipt = await browser.eval("document.querySelector('.debrief .verdict')?.textContent + ' | ' + document.querySelectorAll('.debrief .chip').length + ' chips'");
+    check(/RETURN TO SENDER \| [1-9]/.test(receipt), `the receipt says what happened (${receipt})`);
 
     // Mouse: launch with a click, then drag right to bank right.
     await browser.open(`http://localhost:${port}/?mission=1&${SLOW}`);

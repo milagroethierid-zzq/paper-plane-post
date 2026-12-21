@@ -16,7 +16,7 @@ const port = 8123;
 mkdirSync(dirname(outFile), { recursive: true });
 const server = spawn(process.execPath, [join(repo, 'serve.ts'), '--port', String(port)], { stdio: 'ignore' });
 await sleep(600);
-const browser = await launchBrowser();
+const browser = await launchBrowser({ port: 9335 });
 try {
   await browser.open(`http://localhost:${port}/${query}`);
   if (query.includes('shot=')) await browser.waitFor('window.__shotReady', 120000);

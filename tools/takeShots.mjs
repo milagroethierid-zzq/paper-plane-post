@@ -13,9 +13,9 @@ const MAX_BYTES = 256 * 1024;
 // Name order is cover order: the in-flight chase view first.
 const SHOTS = [
   ['1-flight-morning-mail.jpg', 'cover'],
-  ['2-crosswind-ring.jpg', 'ring'],
-  ['3-pier-approach.jpg', 'landing'],
-  ['4-thermal-ridge-sunset.jpg', 'ridge'],
+  ['2-crosswind-final-approach.jpg', 'approach'],
+  ['3-crash-replay.jpg', 'replay'],
+  ['4-delivery-receipt.jpg', 'receipt'],
 ];
 
 mkdirSync(join(repo, 'screenshots'), { recursive: true });
